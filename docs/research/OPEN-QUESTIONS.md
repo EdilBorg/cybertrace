@@ -1,43 +1,31 @@
 # CyberTrace — Questões em Aberto
 
-## 1. Questões Bloqueadoras (Requerem Resposta Antes do PRD Final)
+## 1. Questões Bloqueadoras — RESOLVIDAS PARA DESENVOLVIMENTO (Ainda Requerem Validação Antes de Release)
 
-### Q1: Licença do Projeto
-**Pergunta**: Qual licença open source para o CyberTrace?
-**Opções**:
-- MIT — Permissiva, compatível com tudo
-- Apache-2.0 — Permissiva, patentes, compatível GPLv3
-- GPL-3.0 — Copyleft forte, compatível com VulnRadar (GPL-3.0)
-- LGPL-3.0 — Copyleft fraco, permite linking
-**Impacto**: Define obrigações de distribuição, compatibilidade com VulnRadar (GPL-3.0), uso comercial
-**Decisão necessária antes de**: Criar `LICENSE`, publicar repo, aceitar contribuições
+### Q1: Licença do Projeto → **DEC-015: SEM LICENÇA POR ENQUANTO**
+**Status**: Não bloqueia desenvolvimento. Repositório sem LICENSE até decisão explícita antes de release público.
+**Decisão**: Prosseguir sem arquivo LICENSE. Decidir antes de primeira release pública.
 
-### Q2: Integração VulnRadar — Termos Comerciais
-**Pergunta**: Os termos do VulnRadar permitem integração num produto desktop gratuito/open source que re-exibe os resultados na sua própria UI?
-**Contexto**: VulnRadar diz "For authorized security testing only" mas não tem termos de API explícitos para integração de terceiros
-**Ação**: Contactar VulnRadar (support@vulnradar.dev ou GitHub issues)
-**Bloqueia**: Confirmação do VulnRadar como provider principal
+### Q2: Integração VulnRadar — Termos Comerciais → **DEC-016: PENDENTE DE VALIDAÇÃO**
+**Status**: Não bloqueia design/arquitetura. Integração classificada como condicional.
+**Ação necessária antes de implementar conector**: Investigar documentação oficial (vulnradar.dev/docs/api, vulnradar.dev/terms, vulnradar.dev/legal/acceptable-use) para confirmar:
+1. Integração third-party desktop permitida?
+2. BYOK permitido?
+3. Reapresentação resultados na UI própria permitida?
+4. Armazenamento local permitido?
+**Se não houver confirmação documental**: Manter como condicional, não implementar código funcional.
 
-### Q3: Integração Guardr — Termos de Uso
-**Pergunta**: Os termos do Guardr permitem:
-1. Integração em aplicação desktop de terceiros?
-2. Re-exibição dos resultados (grade, score, issues, remediation) na UI própria?
-3. Armazenamento local dos resultados para histórico/relatórios?
-4. Uso da API key do utilizador final (BYOK)?
-**Contexto**: Guardr não documenta explicitamente integração third-party
-**Ação**: Contactar Guardr (support@guardr.io)
-**Bloqueia**: Inclusão do Guardr no MVP
+### Q3: Integração Guardr — Termos de Uso → **DEC-017: CONDICIONADO**
+**Status**: Não bloqueia design/arquitetura. Não integrar comercialmente até validação.
+**Ação necessária antes de implementar conector**: Contactar support@guardr.io e analisar termos para confirmar as 4 condições.
+**Se não houver confirmação**: Não implementar conector funcional.
 
-### Q4: Modelo de Distribuição
-**Pergunta**: Como será distribuído o CyberTrace?
-**Opções**:
-- JAR executável único (uber-jar) — Simples, Java 21 `jpackage` nativo
-- Installers nativos (`jpackage` → .deb, .rpm, .msi, .dmg) — Profissional, mais trabalho
-- Apenas código fonte + Gradle wrapper — Para developers
-- Web Start / JNLP — Deprecado
-**Impacto**: Empacotamento, assinatura de código, auto-update, certificados
+### Q4: Modelo de Distribuição → **DEC-018: UBER-JAR PARA MVP**
+**Status**: Resolvido. Uber-JAR como formato inicial, arquitetura preparada para jpackage installers futuros.
 
 ---
+
+## 2. Questões de Arquitetura (Decisões Técnicas) — Para Fase D
 
 ## 2. Questões de Arquitetura (Decisões Técnicas)
 

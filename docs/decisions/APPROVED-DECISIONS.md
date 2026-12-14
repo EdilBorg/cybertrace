@@ -245,12 +245,52 @@
 
 ---
 
-## DEC-015: Licença — Pendente (Q1)
+## DEC-015: Licença — Sem Licença por Enquanto (Q1)
 **Data**: 2026-12-14
 **Decisor**: Proprietário (EdilBorg)
 **Questão**: Licença open source
-**Decisão**: **PENDENTE** — Requer decisão do proprietário
+**Decisão**: **SEM LICENÇA POR ENQUANTO** — Repositório permanece sem arquivo LICENSE até decisão explícita. Não bloqueia desenvolvimento interno.
 **Opções**: MIT, Apache-2.0, GPL-3.0, LGPL-3.0
 **Consideração chave**: VulnRadar é GPL-3.0 — se CyberTrace distribuir código VulnRadar modificado ou linked, GPL-3.0 pode ser obrigatório
-**Ação**: Decidir antes de criar `LICENSE` e primeiro commit público
-**Revisão**: Imediata — bloqueia publicação
+**Ação**: Decidir antes de release público
+**Revisão**: Antes de primeira release pública
+
+---
+
+## DEC-016: VulnRadar — Integração Pendente de Validação (Q2)
+**Data**: 2026-12-14
+**Decisor**: Proprietário (EdilBorg)
+**Questão**: Termos permitem integração third-party desktop?
+**Decisão**: **PENDENTE DE VALIDAÇÃO** — Investigar documentação/termos oficiais. Não implementar código de integração até confirmação documental. Classificar como "condicional" no código.
+**Investigação necessária**:
+1. Termos permitem integração em aplicação desktop de terceiros?
+2. Termos permitem BYOK (utilizador traz sua chave)?
+3. Termos permitem reapresentação dos resultados na UI própria?
+4. Termos permitem armazenamento local dos resultados?
+**Ação**: Investigar docs oficiais (vulnradar.dev/docs/api, vulnradar.dev/terms, vulnradar.dev/legal/acceptable-use). Se não houver confirmação documental → manter como condicional.
+**Revisão**: Antes de implementar conector VulnRadar
+
+---
+
+## DEC-017: Guardr — Integração Condicionada (Q3)
+**Data**: 2026-12-14
+**Decisor**: Proprietário (EdilBorg)
+**Questão**: Quatro condições de integração
+**Decisão**: **CONDICIONADO** — Não integrar comercialmente enquanto permissões não confirmadas. Investigar separadamente:
+1. Integração third-party desktop
+2. Reapresentação resultados na UI própria
+3. Armazenamento local resultados
+4. BYOK (API key do utilizador)
+**Ação**: Contactar support@guardr.io e analisar termos (guardr.io/terms, guardr.io/privacy). Implementar apenas estrutura preparada, sem código funcional até validação.
+**Revisão**: Antes de implementar conector Guardr
+
+---
+
+## DEC-018: Distribuição — Uber-JAR para MVP (Q4)
+**Data**: 2026-12-14
+**Decisor**: Proprietário (EdilBorg)
+**Questão**: Modelo de distribuição
+**Decisão**: **UBER-JAR** como formato inicial do MVP (conforme DEC-011). Arquitetura preparada para `jpackage` installers nativos futuros.
+**Justificativa**: Simplicidade máxima, funciona em qualquer JDK 21+, sem dependências nativas obrigatórias
+**Impacto**: `build.gradle.kts` com ShadowJar/application plugin
+**Revisão**: Fase 2 — installers nativos via jpackage

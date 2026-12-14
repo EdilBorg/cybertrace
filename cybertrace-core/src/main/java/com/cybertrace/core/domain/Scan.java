@@ -1,0 +1,39 @@
+package com.cybertrace.core.domain;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import java.util.List;
+import java.util.UUID;
+
+public record Scan(
+    String id,
+    @NotBlank String assetId,
+    @NotNull ScanStatus status,
+    long startedAt,
+    Long completedAt,
+    @NotNull List<String> providersRequested,
+    @NotNull ScanTrigger trigger
+) {
+    public enum ScanStatus { PENDING, RUNNING, COMPLETED, PARTIAL, FAILED, QUOTA_EXCEEDED, CANCELLED, UNAUTHORIZED, OUT_OF_SCOPE }
+    public enum ScanTrigger { MANUAL, SCHEDULED, API }
+
+    public static Scan create(String assetId, List<String> providers, ScanTrigger trigger) {
+        return new Scan(
+            UUID.randomUUID().toString(),
+            assetId,
+            ScanStatus.PENDING,
+            System.currentTimeMillis(),
+            null,
+            List.copyOf(providers),
+            trigger
+        );
+    }
+
+    public Scan withStatus(ScanStatus status) {
+        return new Scan(id, assetId, status, startedAt, status.isTerminal() ? System.currentTimeMillis() : null, providersRequested, trigger);
+    }
+
+    public Scan withCompletedAt(long completedAt) {
+        return new Scan(id, assetId, status, startedAt, completedAt, providersRequested, trigger);
+    }
+}
