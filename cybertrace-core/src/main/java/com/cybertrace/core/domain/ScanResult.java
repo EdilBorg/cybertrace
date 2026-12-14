@@ -16,7 +16,13 @@ public record ScanResult(
     String error,
     Long durationMs
 ) {
-    public enum ScanResultStatus { PENDING, RUNNING, COMPLETED, FAILED, QUOTA_EXCEEDED, CANCELLED }
+    public enum ScanResultStatus {
+        PENDING, RUNNING, COMPLETED, FAILED, QUOTA_EXCEEDED, CANCELLED;
+
+        public boolean isTerminal() {
+            return this == COMPLETED || this == FAILED || this == QUOTA_EXCEEDED || this == CANCELLED;
+        }
+    }
 
     public static ScanResult create(String scanId, String provider) {
         return new ScanResult(

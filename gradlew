@@ -6,7 +6,7 @@
 # https://docs.gradle.org/current/userguide/gradle_wrapper.html
 
 # Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
-DEFAULT_JVM_OPTS='"-Xmx64m" "-Xms64m"'
+DEFAULT_JVM_OPTS="-Xmx64m -Xms64m"
 
 APP_NAME="Gradle"
 APP_BASE_NAME=$(basename "$0")
@@ -103,7 +103,7 @@ fi
 
 # For Darwin, add options to specify the location of the user's home directory.
 if [ "$darwin" = "true" ] ; then
-    DEFAULT_JVM_OPTS="$DEFAULT_JVM_OPTS -Xdock:name=$APP_NAME -Xdock:icon=$APP_HOME/media/gradle.icns"
+    DEFAULT_JVM_OPTS="-Xmx64m -Xms64m"
 fi
 
 # For Cygwin or MSYS, switch paths to Windows format before running java.

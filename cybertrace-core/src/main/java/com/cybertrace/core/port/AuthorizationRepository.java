@@ -2,6 +2,7 @@ package com.cybertrace.core.port;
 
 import com.cybertrace.core.domain.Authorization;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface AuthorizationRepository {

@@ -1,6 +1,7 @@
 package com.cybertrace.persistence.repository;
 
 import com.cybertrace.core.domain.Scan;
+import com.cybertrace.core.domain.ScanTrigger;
 import com.cybertrace.core.port.ScanRepository;
 import com.cybertrace.core.exception.PersistenceException;
 
@@ -142,7 +143,7 @@ public class SqliteScanRepository implements ScanRepository {
             rs.getLong("started_at"),
             rs.getObject("completed_at") != null ? rs.getLong("completed_at") : null,
             providers,
-            Scan.ScanTrigger.valueOf(rs.getString("trigger"))
+            ScanTrigger.valueOf(rs.getString("trigger"))
         );
     }
 }

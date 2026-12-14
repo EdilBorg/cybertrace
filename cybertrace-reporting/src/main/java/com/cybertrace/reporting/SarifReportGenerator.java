@@ -61,10 +61,6 @@ public class SarifReportGenerator implements ReportGenerator {
 
                 ArrayNode results = run.putArray("results");
 
-                List<com.cybertrace.core.domain.Finding> findings = findingRepo.findAll(
-                    scope.severities(), scope.statuses(), scope.providers(), scope.startDate(), scope.endDate()
-                );
-
                 for (com.cybertrace.core.domain.Finding finding : findings) {
                     // Create rule if not exists
                     String ruleId = finding.cweId() != null ? "CWE-" + finding.cweId() : finding.id();

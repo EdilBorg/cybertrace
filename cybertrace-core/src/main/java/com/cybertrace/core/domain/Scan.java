@@ -14,8 +14,13 @@ public record Scan(
     @NotNull List<String> providersRequested,
     @NotNull ScanTrigger trigger
 ) {
-    public enum ScanStatus { PENDING, RUNNING, COMPLETED, PARTIAL, FAILED, QUOTA_EXCEEDED, CANCELLED, UNAUTHORIZED, OUT_OF_SCOPE }
-    public enum ScanTrigger { MANUAL, SCHEDULED, API }
+    public enum ScanStatus {
+        PENDING, RUNNING, COMPLETED, PARTIAL, FAILED, QUOTA_EXCEEDED, CANCELLED, UNAUTHORIZED, OUT_OF_SCOPE;
+
+        public boolean isTerminal() {
+            return this == COMPLETED || this == PARTIAL || this == FAILED || this == QUOTA_EXCEEDED || this == CANCELLED || this == UNAUTHORIZED || this == OUT_OF_SCOPE;
+        }
+    }
 
     public static Scan create(String assetId, List<String> providers, ScanTrigger trigger) {
         return new Scan(

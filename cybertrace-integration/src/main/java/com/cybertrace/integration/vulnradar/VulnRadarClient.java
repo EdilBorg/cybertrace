@@ -6,6 +6,7 @@ import com.cybertrace.core.domain.ScanScope;
 import com.cybertrace.integration.provider.ProviderClient;
 import com.cybertrace.core.exception.ProviderException;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -13,7 +14,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -67,8 +67,10 @@ public class VulnRadarClient implements ProviderClient {
                 } else {
                     return new ProviderClient.ProviderTestResult(false, "HTTP " + response.statusCode(), 0);
                 }
+            } catch (IOException | InterruptedException e) {
+                throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Connection failed: " + e.getMessage(), e));
             } catch (Exception e) {
-                return new ProviderClient.ProviderTestResult(false, "Connection failed: " + e.getMessage(), 0);
+                throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Connection failed: " + e.getMessage(), e));
             }
         });
     }
@@ -93,14 +95,19 @@ public class VulnRadarClient implements ProviderClient {
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
                 if (response.statusCode() == 401) {
-                    throw new ProviderException(ProviderException.Code.UNAUTHORIZED, "Invalid API key");
+                    throw new RuntimeException(new ProviderException(ProviderException.Code.UNAUTHORIZED, "Invalid API key"));
                 } else if (response.statusCode() == 429) {
-                    throw new ProviderException(ProviderException.Code.QUOTA_EXCEEDED, "Quota exceeded");
+                    throw new RuntimeException(new ProviderException(ProviderException.Code.QUOTA_EXCEEDED, "Quota exceeded"));
                 } else if (response.statusCode() >= 400) {
-                    throw new ProviderException(ProviderException.Code.PROVIDER_ERROR, "HTTP " + response.statusCode());
+                    throw new RuntimeException(new ProviderException(ProviderException.Code.PROVIDER_ERROR, "HTTP " + response.statusCode()));
                 }
 
-                ScanResponse scanResponse = MAPPER.readValue(response.body(), ScanResponse.class);
+                ScanResponse scanResponse;
+                try {
+                    scanResponse = MAPPER.readValue(response.body(), ScanResponse.class);
+                } catch (IOException e) {
+                    throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to parse response: " + e.getMessage(), e));
+                }
                 return new ProviderClient.ProviderScanResult(
                     scanResponse.scanId(),
                     ProviderClient.ScanStatus.PENDING,
@@ -108,9 +115,13 @@ public class VulnRadarClient implements ProviderClient {
                     null,
                     Duration.ZERO
                 );
+            } catch (IOException | InterruptedException e) {
+                throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Network error: " + e.getMessage(), e));
             } catch (Exception e) {
-                if (e instanceof ProviderException) throw e;
-                throw new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to start scan: " + e.getMessage(), e);
+                if (e instanceof RuntimeException && e.getCause() instanceof ProviderException) {
+                    throw e;
+                }
+                throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to start scan: " + e.getMessage(), e));
             }
         });
     }
@@ -137,13 +148,23 @@ public class VulnRadarClient implements ProviderClient {
                     return new ProviderClient.ProviderScanStatus(ProviderClient.ScanStatus.FAILED, "HTTP " + response.statusCode(), 0);
                 }
 
-                StatusResponse statusResponse = MAPPER.readValue(response.body(), StatusResponse.class);
+                StatusResponse statusResponse;
+                try {
+                    statusResponse = MAPPER.readValue(response.body(), StatusResponse.class);
+                } catch (IOException e) {
+                    throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to parse response: " + e.getMessage(), e));
+                }
                 ProviderClient.ScanStatus status = mapStatus(statusResponse.status());
                 int progress = calculateProgress(statusResponse);
 
                 return new ProviderClient.ProviderScanStatus(status, statusResponse.message(), progress);
+            } catch (IOException | InterruptedException e) {
+                throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Network error: " + e.getMessage(), e));
             } catch (Exception e) {
-                return new ProviderClient.ProviderScanStatus(ProviderClient.ScanStatus.FAILED, e.getMessage(), 0);
+                if (e instanceof RuntimeException && e.getCause() instanceof ProviderException) {
+                    throw e;
+                }
+                throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Poll status failed: " + e.getMessage(), e));
             }
         });
     }
@@ -162,10 +183,15 @@ public class VulnRadarClient implements ProviderClient {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() >= 400) {
-                throw new ProviderException(ProviderException.Code.PROVIDER_ERROR, "HTTP " + response.statusCode());
+                throw new RuntimeException(new ProviderException(ProviderException.Code.PROVIDER_ERROR, "HTTP " + response.statusCode()));
             }
 
-            ScanResultResponse resultResponse = MAPPER.readValue(response.body(), ScanResultResponse.class);
+            ScanResultResponse resultResponse;
+            try {
+                resultResponse = MAPPER.readValue(response.body(), ScanResultResponse.class);
+            } catch (IOException e) {
+                throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to parse response: " + e.getMessage(), e));
+            }
             List<ProviderClient.ProviderFinding> findings = mapFindings(resultResponse.findings());
 
             return new ProviderClient.ProviderScanResult(
@@ -175,8 +201,10 @@ public class VulnRadarClient implements ProviderClient {
                 null,
                 Duration.ofMillis(resultResponse.duration())
             );
+        } catch (IOException | InterruptedException e) {
+            throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Network error: " + e.getMessage(), e));
         } catch (Exception e) {
-            throw new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to get result: " + e.getMessage(), e);
+            throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to get result: " + e.getMessage(), e));
         }
     }
 

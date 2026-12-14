@@ -113,8 +113,8 @@ public class HtmlReportGenerator implements ReportGenerator {
 
         // Statistics
         if (options.includeStatistics()) {
-            Map<String, Long> bySeverity = new EnumMap<>(com.cybertrace.core.domain.Finding.Severity.class);
-            Map<String, Long> byStatus = new EnumMap<>(com.cybertrace.core.domain.Finding.FindingStatus.class);
+            EnumMap<com.cybertrace.core.domain.Finding.Severity, Long> bySeverity = new EnumMap<>(com.cybertrace.core.domain.Finding.Severity.class);
+            EnumMap<com.cybertrace.core.domain.Finding.FindingStatus, Long> byStatus = new EnumMap<>(com.cybertrace.core.domain.Finding.FindingStatus.class);
 
             // These would be calculated from actual findings
             sb.append("""
@@ -122,6 +122,7 @@ public class HtmlReportGenerator implements ReportGenerator {
                     <div class="stat-card"><div class="stat-value">0</div><div class="stat-label">Total Findings</div></div>
                     <div class="stat-card"><div class="stat-value badge badge-critical">0</div><div class="stat-label">Critical</div></div>
                     <div class="stat-card"><div class="stat-value badge badge-high">0</div><div class="stat-label">High</div></div>
+                    <div class="stat-card"><div class="stat-value badge badge-medium">0</div><div class="stat-label">Medium</div></div>
                     <div class="stat-card"><div class="stat-value badge badge-medium">0</div><div class="stat-label">Medium</div></div>
                     <div class="stat-card"><div class="stat-value badge badge-low">0</div><div class="stat-label">Low</div></div>
                     <div class="stat-card"><div class="stat-value badge badge-info">0</div><div class="stat-label">Info</div></div>
@@ -156,9 +157,7 @@ public class HtmlReportGenerator implements ReportGenerator {
         // Footer
         sb.append("""
                 <div style="margin-top: 48px; padding-top: 24px; border-top: 1px solid #303030; color: #A5A5A5; font-size: 12px;">
-                    Relatório gerado por CyberTrace em """).
-                append(Instant.now().toString()).
-                append("""
+                    Relatório gerado por CyberTrace em """).append(Instant.now().toString()).append("""
                 </div>
             </div>
             </body>
@@ -171,9 +170,5 @@ public class HtmlReportGenerator implements ReportGenerator {
     private String escapeHtml(String s) {
         if (s == null) return "";
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
-    private String getAssetIdForFinding(com.cybertrace.core.domain.Finding finding) {
-        return "";
     }
 }

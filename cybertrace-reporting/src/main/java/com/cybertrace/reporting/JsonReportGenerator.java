@@ -98,13 +98,13 @@ public class JsonReportGenerator implements ReportGenerator {
     }
 
     private Map<String, Object> buildStatistics(List<Finding> findings) {
-        Map<String, Long> bySeverity = new EnumMap<>(com.cybertrace.core.domain.Finding.Severity.class);
-        Map<String, Long> byStatus = new EnumMap<>(com.cybertrace.core.domain.Finding.FindingStatus.class);
+        EnumMap<com.cybertrace.core.domain.Finding.Severity, Long> bySeverity = new EnumMap<>(com.cybertrace.core.domain.Finding.Severity.class);
+        EnumMap<com.cybertrace.core.domain.Finding.FindingStatus, Long> byStatus = new EnumMap<>(com.cybertrace.core.domain.Finding.FindingStatus.class);
         Map<String, Long> byProvider = new HashMap<>();
 
         for (Finding f : findings) {
-            bySeverity.merge(f.severity().name(), 1L, Long::sum);
-            byStatus.merge(f.status().name(), 1L, Long::sum);
+            bySeverity.merge(f.severity(), 1L, Long::sum);
+            byStatus.merge(f.status(), 1L, Long::sum);
             // Provider would need to be tracked separately
         }
 
