@@ -93,17 +93,7 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                 }
 
                 List<ProviderConfig> providerConfigs = providerIds.stream()
-                    .map(id -> {
-                        ProviderClient client = providerRegistry.get(id);
-                        return new ProviderConfig(
-                            client.providerId(),
-                            true,
-                            null,
-                            List.of(),
-                            0,
-                            0
-                        );
-                    })
+                    .map(id -> new ProviderConfig(id, true, null, List.of(), 0, 0))
                     .toList();
 
                 List<CompletableFuture<ProviderTask.ProviderResult>> providerFutures = providerConfigs.stream()
@@ -267,8 +257,12 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                 }
             }
 
-            scan = scan.withStatus(Scan.ScanStatus.CANCELLED);
+            Scan cancelled = scan.withStatus(Scan.ScanStatus.CANCELLED);
+            if (cancelled != null) {
+                scan = cancelled;
+            }
             scanRepo.save(scan);
+            int providerCount = scan.providersRequested() == null ? 0 : scan.providersRequested().size();
 
             auditLogger.publish(new com.cybertrace.core.domain.SecurityEvent(
                 java.util.UUID.randomUUID().toString(),
@@ -277,7 +271,7 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                 "system",
                 scanId,
                 "scan",
-                Map.of("providers", scan.providersRequested().size()),
+                Map.of("providers", providerCount),
                 null
             ));
         }, executor);

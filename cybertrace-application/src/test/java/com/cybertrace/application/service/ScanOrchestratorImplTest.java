@@ -84,7 +84,6 @@ class ScanOrchestratorImplTest {
         when(scanRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(scanResultRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(scanResultRepo.findByScanId(any())).thenReturn(List.of());
-        when(findingRepo.findByScanResultId(any())).thenReturn(List.of());
 
         when(providerClient1.startScan(any(), eq(assetUrl), eq(scope), eq(profile)))
             .thenReturn(CompletableFuture.completedFuture(
