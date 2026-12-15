@@ -73,11 +73,28 @@ public class CTIcon {
         BUILTIN_SVGS.put("collapse", "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M3 3h6v6'/><path d='M21 21H15v-6'/><line x1='3' y1='3' x2='21' y2='21'/></svg>");
         BUILTIN_SVGS.put("grid", "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><rect x='3' y='3' width='7' height='7'/><rect x='14' y='3' width='7' height='7'/><rect x='14' y='14' width='7' height='7'/><rect x='3' y='14' width='7' height='7'/></svg>");
         BUILTIN_SVGS.put("list", "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><line x1='8' y1='6' x2='21' y2='6'/><line x1='8' y1='12' x2='21' y2='12'/><line x1='8' y1='18' x2='21' y2='18'/><line x1='3' y1='6' x2='3.01' y2='6'/><line x1='3' y1='12' x2='3.01' y2='12'/><line x1='3' y1='18' x2='3.01' y2='18'/></svg>");
+        BUILTIN_SVGS.put("shield", "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/></svg>");
+        BUILTIN_SVGS.put("bug", "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><rect x='7' y='7' width='10' height='13' rx='5'/><path d='M9 7V5a3 3 0 0 1 6 0v2M3 13h4M17 13h4M4 8l3 2M20 8l-3 2M4 19l3-2M20 19l-3-2'/></svg>");
+        BUILTIN_SVGS.put("upload", "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><polyline points='17 8 12 3 7 8'/><line x1='12' y1='3' x2='12' y2='15'/></svg>");
+        BUILTIN_SVGS.put("more", "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><circle cx='5' cy='12' r='1'/><circle cx='12' cy='12' r='1'/><circle cx='19' cy='12' r='1'/></svg>");
+        BUILTIN_SVGS.put("filter", "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/></svg>");
+        BUILTIN_SVGS.put("arrow-left", "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><line x1='19' y1='12' x2='5' y2='12'/><polyline points='12 19 5 12 12 5'/></svg>");
+        BUILTIN_SVGS.put("arrow-right", "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><line x1='5' y1='12' x2='19' y2='12'/><polyline points='12 5 19 12 12 19'/></svg>");
+        BUILTIN_SVGS.put("file-text", BUILTIN_SVGS.get("reports"));
+        BUILTIN_SVGS.put("external-link", BUILTIN_SVGS.get("external"));
+        BUILTIN_SVGS.put("report", BUILTIN_SVGS.get("reports"));
+        BUILTIN_SVGS.put("scan", BUILTIN_SVGS.get("analyze"));
+        BUILTIN_SVGS.put("globe", BUILTIN_SVGS.get("globe"));
+        BUILTIN_SVGS.put("alert-triangle", BUILTIN_SVGS.get("warning"));
+        BUILTIN_SVGS.put("x", BUILTIN_SVGS.get("close"));
+        BUILTIN_SVGS.put("trash", BUILTIN_SVGS.get("delete"));
+        BUILTIN_SVGS.put("plus", BUILTIN_SVGS.get("add"));
     }
 
     public static Icon load(String name, int size, Color color) {
-        String cacheKey = name + "@" + size + "@" + color.toString();
-        return iconCache.computeIfAbsent(cacheKey, k -> createIcon(name, size, color));
+        String normalized = name == null ? "info" : name;
+        String cacheKey = normalized + "@" + size + "@" + color.getRGB();
+        return iconCache.computeIfAbsent(cacheKey, k -> createIcon(normalized, size, color));
     }
 
     public static Icon load(String name, int size) {
@@ -88,63 +105,92 @@ public class CTIcon {
         return load(name, 20);
     }
 
-    private static Icon createIcon(String name, int size, Color color) {
-        String svg = BUILTIN_SVGS.get(name);
-        if (svg == null) {
-            // Fallback: create a simple colored square
-            return new Icon() {
-                @Override public void paintIcon(Component c, Graphics g, int x, int y) {
-                    g.setColor(color);
-                    g.fillRect(x, y, size, size);
-                }
-                @Override public int getIconWidth() { return size; }
-                @Override public int getIconHeight() { return size; }
-            };
-        }
+    public static boolean hasIcon(String name) {
+        return BUILTIN_SVGS.containsKey(name);
+    }
 
-        BufferedImage image = svgCache.computeIfAbsent(name, k -> {
+    public static java.util.Set<String> availableIconNames() {
+        return java.util.Set.copyOf(BUILTIN_SVGS.keySet());
+    }
+
+    private static Icon createIcon(String name, int size, Color color) {
+        String foundSvg = BUILTIN_SVGS.get(name);
+        String svg = foundSvg == null ? BUILTIN_SVGS.get("info") : foundSvg;
+
+        String cacheKey = name + "@" + color.getRGB();
+        String sourceSvg = svg;
+        BufferedImage image = svgCache.computeIfAbsent(cacheKey, k -> {
             try {
-                return rasterizeSvg(svg, 64, 64);
+                String coloredSvg = sourceSvg
+                    .replace("currentColor", toHex(color))
+                    .replace("currentcolor", toHex(color));
+                BufferedImage rendered = rasterizeSvg(coloredSvg, 64, 64);
+                return rendered != null ? rendered : fallbackImage(64, color);
             } catch (Exception e) {
-                return new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+                return fallbackImage(64, color);
             }
         });
 
-        // Resize and colorize
-        Image scaled = image.getScaledInstance(size, size, Image.SCALE_SMOOTH);
+        if (!hasVisiblePixels(image)) {
+            image = fallbackImage(64, color);
+        }
+
         BufferedImage colored = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g2 = colored.createGraphics();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.drawImage(scaled, 0, 0, null);
-        g2.setComposite(AlphaComposite.SrcIn);
-        g2.setColor(color);
-        g2.fillRect(0, 0, size, size);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g2.drawImage(image, 0, 0, size, size, null);
         g2.dispose();
 
         return new ImageIcon(colored);
     }
 
+    private static String toHex(Color color) {
+        return String.format("#%02x%02x%02x", color.getRed(), color.getGreen(), color.getBlue());
+    }
+
+    private static BufferedImage fallbackImage(int size, Color color) {
+        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g2 = image.createGraphics();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(color);
+        g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        int pad = Math.max(2, size / 8);
+        g2.drawOval(pad, pad, size - pad * 2 - 1, size - pad * 2 - 1);
+        int lineY = size / 2;
+        g2.drawLine(size / 2, size / 4, size / 2, lineY + 2);
+        g2.fillOval(size / 2 - 1, size * 3 / 4 - 1, 3, 3);
+        g2.dispose();
+        return image;
+    }
+
+    private static boolean hasVisiblePixels(BufferedImage image) {
+        if (image == null) return false;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if ((image.getRGB(x, y) >>> 24) != 0) return true;
+            }
+        }
+        return false;
+    }
+
     private static BufferedImage rasterizeSvg(String svg, int width, int height) throws Exception {
-        // Use Batik if available, otherwise return empty image
         try {
+            String namespaced = svg.contains("xmlns=")
+                ? svg
+                : svg.replaceFirst("<svg", "<svg xmlns='http://www.w3.org/2000/svg'");
             org.apache.batik.transcoder.TranscoderInput input = new org.apache.batik.transcoder.TranscoderInput(
-                new java.io.ByteArrayInputStream(svg.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                new java.io.ByteArrayInputStream(namespaced.getBytes(java.nio.charset.StandardCharsets.UTF_8))
             );
-            BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-            org.apache.batik.transcoder.TranscoderOutput output = new org.apache.batik.transcoder.TranscoderOutput(
-                new java.io.ByteArrayOutputStream()
-            );
+            java.io.ByteArrayOutputStream outputStream = new java.io.ByteArrayOutputStream();
+            org.apache.batik.transcoder.TranscoderOutput output = new org.apache.batik.transcoder.TranscoderOutput(outputStream);
             org.apache.batik.transcoder.image.PNGTranscoder transcoder = new org.apache.batik.transcoder.image.PNGTranscoder();
-            transcoder.addTranscodingHint(org.apache.batik.transcoder.image.PNGTranscoder.KEY_WIDTH, width);
-            transcoder.addTranscodingHint(org.apache.batik.transcoder.image.PNGTranscoder.KEY_HEIGHT, height);
+            transcoder.addTranscodingHint(org.apache.batik.transcoder.image.PNGTranscoder.KEY_WIDTH, (float) width);
+            transcoder.addTranscodingHint(org.apache.batik.transcoder.image.PNGTranscoder.KEY_HEIGHT, (float) height);
             transcoder.transcode(input, output);
-            
-            java.io.ByteArrayOutputStream outputStream = (java.io.ByteArrayOutputStream) output.getOutputStream();
-            byte[] imageBytes = outputStream.toByteArray();
-            return javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(imageBytes));
+            return javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(outputStream.toByteArray()));
         } catch (Exception e) {
-            // Fallback: create empty image
-            return new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            return null;
         }
     }
 }

@@ -1,154 +1,332 @@
 package com.cybertrace.ui.view;
 
+import com.cybertrace.application.usecase.*;
+import com.cybertrace.core.domain.*;
 import com.cybertrace.ui.component.*;
 import com.cybertrace.ui.theme.CTColors;
 import com.cybertrace.ui.theme.CTSpacing;
 import com.cybertrace.ui.theme.CTTypography;
 
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.awt.event.ActionEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.*;
+import java.util.List;
+import java.util.function.Consumer;
 
-public class VulnerabilitiesView extends JPanel {
-    private final JTable vulnTable;
-    private final DefaultTableModel tableModel;
-    private final CTTextField searchField;
-    private final JComboBox<String> severityFilter;
-    private final JComboBox<String> providerFilter;
-    private final JComboBox<String> statusFilter;
+public class VulnerabilitiesView extends JPanel implements Refreshable {
+    private static final String ALL = "Todas";
+    private final CTFilterBar filterBar;
+    private final DefaultTableModel model;
+    private final CTTable table;
+    private final CTTableContainer container;
+    private final JLabel countLabel;
+    private final List<VulnerabilityRow> rows = new ArrayList<>();
+
+    private FindingUseCases findingUC;
+    private AssetUseCases assetUC;
+    private ProjectUseCases projectUC;
+    private Consumer<String> navigator = section -> {};
 
     public VulnerabilitiesView() {
-        setLayout(new BorderLayout());
-        setBackground(com.cybertrace.ui.theme.CTColors.BG_PRIMARY);
-        setBorder(javax.swing.BorderFactory.createEmptyBorder(CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6));
+        setLayout(new BorderLayout(0, CTSpacing.SPACE_4));
+        setBackground(CTColors.BG_PRIMARY);
+        setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6));
 
-        // Toolbar
-        JPanel toolbar = new JPanel(new BorderLayout());
-        toolbar.setOpaque(false);
+        filterBar = new CTFilterBar("Pesquisar por título, ativo ou CWE");
+        JComboBox<String> severity = filterBar.addFilter("Severidade", ALL, "Crítica", "Alta", "Média", "Baixa", "Info");
+        JComboBox<String> status = filterBar.addFilter("Estado", ALL, "Novo", "Em investigação", "Confirmado",
+            "Falso positivo", "Corrigido", "Regressão");
+        JComboBox<String> confidence = filterBar.addFilter("Confiança", ALL, "Alta", "Média", "Baixa", "Falso positivo");
 
-        JPanel leftToolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
-        leftToolbar.setOpaque(false);
+        CTButton export = new CTButton("Exportar", CTButton.Variant.SECONDARY);
+        export.setIcon(CTIcon.load("upload", 16, CTColors.TEXT_SECONDARY));
+        export.addActionListener(e -> exportCsv());
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, CTSpacing.SPACE_2, 0));
+        actions.setOpaque(false);
+        actions.add(export);
+        filterBar.add(actions, "right");
 
-        searchField = new CTTextField("Buscar por título, CVE...");
-        searchField.getTextField().setPreferredSize(new Dimension(300, 36));
-        searchField.getTextField().addActionListener(e -> filterTable());
-        leftToolbar.add(searchField);
-
-        severityFilter = new JComboBox<>(new String[]{"Todas", "Critical", "High", "Medium", "Low", "Info"});
-        severityFilter.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        severityFilter.setBackground(com.cybertrace.ui.theme.CTColors.BG_CARD);
-        severityFilter.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        severityFilter.addActionListener(e -> filterTable());
-        leftToolbar.add(severityFilter);
-
-        providerFilter = new JComboBox<>(new String[]{"Todos", "VulnRadar", "Shodan", "Guardr"});
-        providerFilter.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        providerFilter.setBackground(com.cybertrace.ui.theme.CTColors.BG_CARD);
-        providerFilter.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        providerFilter.addActionListener(e -> filterTable());
-        leftToolbar.add(providerFilter);
-
-        statusFilter = new JComboBox<>(new String[]{"Todos", "Novo", "A Investigar", "Confirmado", "Falso Pos.", "Corrigido", "Regressão"});
-        statusFilter.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        statusFilter.setBackground(com.cybertrace.ui.theme.CTColors.BG_CARD);
-        statusFilter.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        statusFilter.addActionListener(e -> filterTable());
-        leftToolbar.add(statusFilter);
-
-        JPanel leftToolbarPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
-        leftToolbarPanel.setOpaque(false);
-        leftToolbarPanel.add(searchField);
-        leftToolbarPanel.add(severityFilter);
-        leftToolbarPanel.add(providerFilter);
-        leftToolbarPanel.add(statusFilter);
-
-        CTButton exportButton = new CTButton("Exportar", CTButton.Variant.SECONDARY);
-        JPanel rightToolbar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        rightToolbar.setOpaque(false);
-        rightToolbar.add(exportButton);
-
-        JPanel toolbarPanel = new JPanel(new BorderLayout());
-        toolbarPanel.setOpaque(false);
-        toolbarPanel.add(leftToolbarPanel, BorderLayout.WEST);
-        toolbarPanel.add(rightToolbar, BorderLayout.EAST);
-
-        add(toolbarPanel, BorderLayout.NORTH);
-
-        // Table
-        String[] columns = {"", "Severidade", "Título", "Ativo", "Origem", "Confiança", "1ª Detecção", "Status"};
-        this.tableModel = new DefaultTableModel(columns, 0) {
-            @Override public Class<?> getColumnClass(int column) {
-                return column == 0 ? Boolean.class : String.class;
-            }
-            @Override public boolean isCellEditable(int row, int column) {
-                return column == 0;
-            }
+        model = new DefaultTableModel(new String[]{"Severidade", "Título", "Ativo", "Origem", "Confiança",
+            "1ª Deteção", "Estado", "Ações"}, 0) {
+            @Override public boolean isCellEditable(int row, int column) { return false; }
         };
-
-        JTable table = new CTTable(tableModel);
-        table.getColumnModel().getColumn(0).setPreferredWidth(40);
-        table.getColumnModel().getColumn(1).setPreferredWidth(80);
-        table.getColumnModel().getColumn(1).setCellRenderer(new CTTable.BadgeCellRenderer());
-        table.getColumnModel().getColumn(2).setPreferredWidth(300);
-        table.getColumnModel().getColumn(2).setCellRenderer(new CTTable.MonoCellRenderer());
-        table.getColumnModel().getColumn(3).setPreferredWidth(150);
-        table.getColumnModel().getColumn(4).setPreferredWidth(100);
-        table.getColumnModel().getColumn(5).setPreferredWidth(80);
-        table.getColumnModel().getColumn(6).setPreferredWidth(120);
-        table.getColumnModel().getColumn(7).setPreferredWidth(100);
-        table.getColumnModel().getColumn(7).setCellRenderer(new CTTable.BadgeCellRenderer());
-
-        // Empty state
-        if (tableModel.getRowCount() == 0) {
-            tableModel.addRow(new Object[]{false, "", "Nenhuma vulnerabilidade encontrada", "", "", "", "", ""});
-        }
-
-        vulnTable = table;
-
-        // Row click -> detail
-        vulnTable.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+        table = new CTTable(model);
+        table.configureColumns(90, 310, 170, 110, 85, 110, 125, 80);
+        table.setColumnRenderer(0, new CTTable.BadgeCellRenderer());
+        table.setColumnRenderer(6, new CTTable.BadgeCellRenderer());
+        table.setColumnRenderer(7, new CTTable.ActionCellRenderer());
+        table.getTableHeader().setReorderingAllowed(false);
+        table.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2) {
-                    int row = vulnTable.rowAtPoint(e.getPoint());
-                    if (row >= 0) {
-                        showDetail(row);
-                    }
+                    int row = table.rowAtPoint(e.getPoint());
+                    if (row >= 0) openDetails(row);
                 }
             }
         });
 
-        JScrollPane scrollPane = new JScrollPane(vulnTable);
-        scrollPane.setBorder(null);
-        scrollPane.getViewport().setBackground(com.cybertrace.ui.theme.CTColors.BG_PRIMARY);
-        scrollPane.setBorder(null);
-        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+        container = new CTTableContainer(table);
+        container.setEmptyState(new CTEmptyState("bug", "Sem vulnerabilidades",
+            "Os findings aparecerão aqui após uma análise com resultados."));
+        container.setLoadingState(new CTLoadingState(6));
+        container.setErrorState(new CTErrorState("Não foi possível carregar as vulnerabilidades",
+            "Verifique a base de dados local e tente novamente.", this::refresh));
 
-        add(scrollPane, BorderLayout.CENTER);
+        countLabel = Ui.muted("0 findings");
 
-        // Pagination
-        JPanel pagination = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 8));
-        pagination.setOpaque(false);
-        CTButton prevButton = new CTButton("Anterior", CTButton.Variant.SECONDARY);
-        CTButton nextButton = new CTButton("Próxima", CTButton.Variant.SECONDARY);
-        JLabel pageLabel = new JLabel("Página 1 de 1");
-        pageLabel.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        pageLabel.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
+        JPanel header = new JPanel(new BorderLayout(0, CTSpacing.SPACE_2));
+        header.setOpaque(false);
+        header.add(filterBar, BorderLayout.NORTH);
+        JPanel headerBottom = new JPanel(new BorderLayout());
+        headerBottom.setOpaque(false);
+        headerBottom.add(countLabel, BorderLayout.WEST);
+        header.add(headerBottom, BorderLayout.SOUTH);
 
-        JPanel paginationPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
-        paginationPanel.setOpaque(false);
-        paginationPanel.add(prevButton);
-        paginationPanel.add(pageLabel);
-        paginationPanel.add(nextButton);
+        JPanel body = new JPanel(new BorderLayout());
+        body.setOpaque(false);
+        body.add(header, BorderLayout.NORTH);
+        body.add(container, BorderLayout.CENTER);
+        add(body, BorderLayout.CENTER);
 
-        add(paginationPanel, BorderLayout.SOUTH);
+        DocumentListener listener = new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { applyFilters(); }
+            @Override public void removeUpdate(DocumentEvent e) { applyFilters(); }
+            @Override public void changedUpdate(DocumentEvent e) { applyFilters(); }
+        };
+        filterBar.getSearchField().getTextField().getDocument().addDocumentListener(listener);
+        severity.addActionListener(e -> applyFilters());
+        status.addActionListener(e -> applyFilters());
+        confidence.addActionListener(e -> applyFilters());
+        refresh();
     }
 
-    private void filterTable() {
-        // Implement filtering
+    public void bind(FindingUseCases findingUC, AssetUseCases assetUC, ProjectUseCases projectUC) {
+        this.findingUC = findingUC;
+        this.assetUC = assetUC;
+        this.projectUC = projectUC;
+        refresh();
     }
 
-    private void showDetail(int row) {
-        // Show detail modal
+    public void setNavigator(Consumer<String> navigator) {
+        this.navigator = navigator == null ? section -> {} : navigator;
     }
+
+    @Override
+    public void refresh() {
+        rows.clear();
+        if (findingUC != null && assetUC != null && projectUC != null) {
+            try {
+                for (Project project : projectUC.list()) {
+                    for (Asset asset : assetUC.listAssets(project.id())) {
+                        for (Finding finding : findingUC.getFindingsByAsset(asset.id())) {
+                            rows.add(new VulnerabilityRow(finding, asset));
+                        }
+                    }
+                }
+            } catch (RuntimeException ex) {
+                rows.clear();
+                container.showError();
+            }
+        }
+        applyFilters();
+    }
+
+    private void applyFilters() {
+        String query = filterBar.getSearchField().getText().toLowerCase(Locale.ROOT);
+        String severity = String.valueOf(filterBar.getFilter("Severidade").getSelectedItem());
+        String status = String.valueOf(filterBar.getFilter("Estado").getSelectedItem());
+        String confidence = String.valueOf(filterBar.getFilter("Confiança").getSelectedItem());
+        List<VulnerabilityRow> filtered = rows.stream()
+            .filter(row -> query.isBlank()
+                || row.finding.title().toLowerCase(Locale.ROOT).contains(query)
+                || row.asset.value().toLowerCase(Locale.ROOT).contains(query)
+                || (row.finding.cweId() != null && row.finding.cweId().toLowerCase(Locale.ROOT).contains(query)))
+            .filter(row -> ALL.equals(severity) || severityLabel(row.finding.severity()).equals(severity))
+            .filter(row -> ALL.equals(status) || statusLabel(row.finding.status()).equals(status))
+            .filter(row -> ALL.equals(confidence) || confidenceLabel(row.finding.confidence()).equals(confidence))
+            .sorted(Comparator.comparingInt(row -> severityOrder(row.finding.severity())))
+            .toList();
+        model.setRowCount(0);
+        for (VulnerabilityRow row : filtered) {
+            model.addRow(new Object[]{severityLabel(row.finding.severity()), row.finding.title(),
+                row.asset.displayName() == null || row.asset.displayName().isBlank()
+                    ? row.asset.value() : row.asset.displayName(),
+                row.finding.providerFindingId() == null ? "—" : "Externo",
+                confidenceLabel(row.finding.confidence()),
+                Ui.DATE_TIME.format(java.time.Instant.ofEpochMilli(row.finding.firstSeen())),
+                statusLabel(row.finding.status()), ""});
+        }
+        filterBar.setCount(filtered.size(), "finding", "findings");
+        countLabel.setText(filtered.size() + (filtered.size() == 1 ? " finding" : " findings"));
+        if (filtered.isEmpty()) container.showEmpty();
+        else container.showTable();
+    }
+
+    private void openDetails(int modelRow) {
+        if (modelRow < 0 || modelRow >= model.getRowCount()) return;
+        String title = String.valueOf(model.getValueAt(modelRow, 1));
+        VulnerabilityRow row = rows.stream().filter(r -> r.finding.title().equals(title)).findFirst().orElse(null);
+        if (row == null) return;
+        Finding finding = row.finding;
+        CTModal modal = new CTModal(SwingUtilities.getWindowAncestor(this) instanceof Frame frame ? frame : null,
+            "Detalhe da vulnerabilidade", true);
+        modal.setDialogSize(720, 640);
+        JPanel body = Ui.column();
+        body.add(Ui.label(finding.title(), CTTypography.headingLg(), CTColors.TEXT_PRIMARY));
+        body.add(Box.createVerticalStrut(CTSpacing.SPACE_2));
+        JPanel meta = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+        meta.setOpaque(false);
+        meta.add(new CTBadge(severityLabel(finding.severity()), severityVariant(finding.severity())));
+        meta.add(new CTBadge(statusLabel(finding.status()), CTBadge.Variant.NEUTRAL));
+        if (finding.cweId() != null) meta.add(new CTBadge(finding.cweId(), CTBadge.Variant.INFO));
+        body.add(meta);
+        body.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        body.add(detail("Ativo", row.asset.value()));
+        body.add(detail("Descrição", finding.description() == null ? "Sem descrição disponível." : finding.description()));
+        body.add(detail("Categoria", finding.category() == null ? "—" : finding.category()));
+        body.add(detail("CVSS", finding.cvssVector() == null ? "—" : finding.cvssVector()));
+        body.add(detail("Confiança", confidenceLabel(finding.confidence())));
+        body.add(detail("Primeira deteção", Ui.DATE_TIME.format(java.time.Instant.ofEpochMilli(finding.firstSeen()))));
+        body.add(detail("Última deteção", Ui.DATE_TIME.format(java.time.Instant.ofEpochMilli(finding.lastSeen()))));
+        body.add(detail("ID do fornecedor", finding.providerFindingId() == null ? "—" : finding.providerFindingId()));
+        body.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        JLabel evidenceTitle = Ui.label("Evidência", CTTypography.headingSm(), CTColors.TEXT_PRIMARY);
+        body.add(evidenceTitle);
+        body.add(Box.createVerticalStrut(CTSpacing.SPACE_1));
+        body.add(Ui.muted("O fornecedor não devolveu evidência estruturada para este finding."));
+
+        JComboBox<String> statusCombo = new JComboBox<>(new String[]{"Novo", "Em investigação",
+            "Confirmado", "Falso positivo", "Corrigido", "Regressão"});
+        statusCombo.setSelectedItem(statusLabel(finding.status()));
+        statusCombo.setFont(CTTypography.body());
+        statusCombo.setBackground(CTColors.BG_CARD);
+        statusCombo.setForeground(CTColors.TEXT_PRIMARY);
+
+        CTButton close = new CTButton("Fechar", CTButton.Variant.SECONDARY);
+        close.addActionListener(e -> modal.dispose());
+        CTButton viewSite = new CTButton("Ver website", CTButton.Variant.GHOST);
+        viewSite.addActionListener(e -> { modal.dispose(); navigator.accept("sites"); });
+        CTButton save = new CTButton("Guardar estado", CTButton.Variant.PRIMARY);
+        save.addActionListener(e -> {
+            try {
+                findingUC.updateFindingStatus(finding.id(), statusFromLabel(String.valueOf(statusCombo.getSelectedItem())));
+                modal.dispose();
+                refresh();
+            } catch (RuntimeException ex) {
+                JOptionPane.showMessageDialog(modal, "Não foi possível atualizar o estado.",
+                    "CyberTrace", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        modal.addFooterAction(viewSite);
+        modal.addFooterAction(close);
+        modal.addFooterAction(save);
+        modal.setContent(body);
+        modal.setVisible(true);
+    }
+
+    private JPanel detail(String label, String value) {
+        JPanel panel = new JPanel(new BorderLayout(CTSpacing.SPACE_4, 0));
+        panel.setOpaque(false);
+        panel.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_2, 0, CTSpacing.SPACE_2, 0));
+        JLabel key = Ui.label(label, CTTypography.label(), CTColors.TEXT_SECONDARY);
+        key.setPreferredSize(new Dimension(130, 20));
+        JLabel val = Ui.label(value, CTTypography.body(), CTColors.TEXT_PRIMARY);
+        panel.add(key, BorderLayout.WEST);
+        panel.add(val, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private void exportCsv() {
+        if (model.getRowCount() == 0) return;
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new File("cybertrace-vulnerabilidades.csv"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        StringBuilder csv = new StringBuilder("severidade,titulo,ativo,confianca,primeira_deteccao,estado\n");
+        for (int i = 0; i < model.getRowCount(); i++) {
+            for (int j = 0; j < 7; j++) {
+                if (j > 0) csv.append(',');
+                csv.append('"').append(String.valueOf(model.getValueAt(i, j)).replace("\"", "\"\"")).append('"');
+            }
+            csv.append('\n');
+        }
+        try {
+            Files.writeString(chooser.getSelectedFile().toPath(), csv.toString(), StandardCharsets.UTF_8);
+            JOptionPane.showMessageDialog(this, "Exportação concluída.", "CyberTrace", JOptionPane.INFORMATION_MESSAGE);
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(this, "Não foi possível exportar.", "CyberTrace", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private static int severityOrder(Finding.Severity severity) {
+        return switch (severity) {
+            case CRITICAL -> 0;
+            case HIGH -> 1;
+            case MEDIUM -> 2;
+            case LOW -> 3;
+            case INFO -> 4;
+        };
+    }
+
+    private static CTBadge.Variant severityVariant(Finding.Severity severity) {
+        return switch (severity) {
+            case CRITICAL -> CTBadge.Variant.CRITICAL;
+            case HIGH -> CTBadge.Variant.HIGH;
+            case MEDIUM -> CTBadge.Variant.MEDIUM;
+            case LOW -> CTBadge.Variant.LOW;
+            case INFO -> CTBadge.Variant.INFO;
+        };
+    }
+
+    private static String severityLabel(Finding.Severity severity) {
+        return switch (severity) {
+            case CRITICAL -> "Crítica";
+            case HIGH -> "Alta";
+            case MEDIUM -> "Média";
+            case LOW -> "Baixa";
+            case INFO -> "Info";
+        };
+    }
+
+    private static String confidenceLabel(Finding.Confidence confidence) {
+        return switch (confidence) {
+            case HIGH -> "Alta";
+            case MEDIUM -> "Média";
+            case LOW -> "Baixa";
+            case FALSE_POSITIVE -> "Falso positivo";
+        };
+    }
+
+    private static String statusLabel(Finding.FindingStatus status) {
+        return switch (status) {
+            case NEW -> "Novo";
+            case INVESTIGATING -> "Em investigação";
+            case CONFIRMED -> "Confirmado";
+            case FALSE_POSITIVE -> "Falso positivo";
+            case FIXED -> "Corrigido";
+            case REGRESSED -> "Regressão";
+        };
+    }
+
+    private static Finding.FindingStatus statusFromLabel(String label) {
+        return switch (label) {
+            case "Novo" -> Finding.FindingStatus.NEW;
+            case "Em investigação" -> Finding.FindingStatus.INVESTIGATING;
+            case "Confirmado" -> Finding.FindingStatus.CONFIRMED;
+            case "Falso positivo" -> Finding.FindingStatus.FALSE_POSITIVE;
+            case "Corrigido" -> Finding.FindingStatus.FIXED;
+            case "Regressão" -> Finding.FindingStatus.REGRESSED;
+            default -> Finding.FindingStatus.NEW;
+        };
+    }
+
+    private record VulnerabilityRow(Finding finding, Asset asset) {}
 }

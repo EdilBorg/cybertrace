@@ -15,10 +15,18 @@ public final class CTSpacing {
     public static final int BUTTON_HEIGHT_COMPACT = 28;
     public static final int BUTTON_HEIGHT_LARGE = 44;
     public static final int INPUT_HEIGHT = 36;
-    public static final int TABLE_ROW_HEIGHT = 32;
-    public static final int TABLE_ROW_HEIGHT_COMFORTABLE = 40;
+    public static final int TABLE_HEADER_HEIGHT = 36;
+    public static final int TABLE_ROW_HEIGHT = 40;
+    public static final int TABLE_ROW_HEIGHT_COMPACT = 32;
+    public static final int TABLE_ROW_HEIGHT_SPACIOUS = 48;
     public static final int SIDEBAR_ITEM_HEIGHT = 40;
-    public static final int HEADER_HEIGHT = 48;
+    public static final int SIDEBAR_WIDTH = 224;
+    public static final int SIDEBAR_COLLAPSED_WIDTH = 64;
+    public static final int TOP_BAR_HEIGHT = 56;
+    public static final int TAB_HEIGHT = 44;
+    public static final int BADGE_HEIGHT = 22;
+    public static final int PAGE_PADDING = 24;
+    public static final int PAGE_PADDING_COMPACT = 16;
 
     public static final int RADIUS_SM = 4;
     public static final int RADIUS_MD = 8;

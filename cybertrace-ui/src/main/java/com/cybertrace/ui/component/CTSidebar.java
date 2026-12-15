@@ -6,20 +6,28 @@ import com.cybertrace.ui.theme.CTTypography;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
 public class CTSidebar extends JPanel {
     private final List<SidebarItem> items = new ArrayList<>();
-    private final JList<SidebarItem> list;
-    private final DefaultListModel<SidebarItem> listModel;
+    private final JPanel itemsPanel;
+    private final JLabel brandName;
+    private final JLabel brandCaption;
+    private final JLabel monogram;
+    private final JButton collapseButton;
+    private final JLabel footerLabel;
     private final Consumer<String> onNavigate;
-    private boolean collapsed = false;
-    private int expandedWidth = 240;
-    private int collapsedWidth = 64;
+    private boolean collapsed;
+    private String selectedId;
+    private int expandedWidth = CTSpacing.SIDEBAR_WIDTH;
+    private final int collapsedWidth = CTSpacing.SIDEBAR_COLLAPSED_WIDTH;
 
     public CTSidebar(Consumer<String> onNavigate) {
         this.onNavigate = onNavigate;
@@ -27,53 +35,101 @@ public class CTSidebar extends JPanel {
         setBackground(CTColors.BG_SIDEBAR);
         setPreferredSize(new Dimension(expandedWidth, 0));
         setMinimumSize(new Dimension(collapsedWidth, 0));
-        setBorder(BorderFactory.createMatteBorder(0, 0, 0, CTSpacing.BORDER_WIDTH, CTColors.BORDER_SUBTLE));
+        setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, CTColors.BORDER_SUBTLE));
+        setFocusable(true);
 
-        listModel = new DefaultListModel<>();
-        list = new JList<>(listModel);
-        list.setBackground(CTColors.BG_SIDEBAR);
-        list.setForeground(CTColors.TEXT_PRIMARY);
-        list.setFont(CTTypography.body());
-        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        list.setCellRenderer(new SidebarCellRenderer());
-        list.setFixedCellHeight(CTSpacing.SIDEBAR_ITEM_HEIGHT);
-        list.setBorder(null);
-        list.setFocusable(false);
-        list.setOpaque(true);
+        JPanel brand = new JPanel(new BorderLayout(CTSpacing.SPACE_2, 0));
+        brand.setOpaque(false);
+        brand.setPreferredSize(new Dimension(0, 56));
+        brand.setBorder(BorderFactory.createEmptyBorder(0, CTSpacing.SPACE_4, 0, CTSpacing.SPACE_2));
 
-        list.addMouseListener(new MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent e) {
-                int index = list.locationToIndex(e.getPoint());
-                if (index >= 0) {
-                    SidebarItem item = listModel.get(index);
-                    list.setSelectedIndex(index);
-                    if (onNavigate != null) {
-                        onNavigate.accept(item.id());
-                    }
-                }
+        monogram = new JLabel("CT", SwingConstants.CENTER) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(CTColors.ACCENT_RED);
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 5, 5));
+                g2.dispose();
+                super.paintComponent(g);
             }
-        });
+        };
+        monogram.setOpaque(false);
+        monogram.setForeground(CTColors.BG_PRIMARY);
+        monogram.setFont(CTTypography.headingSm());
+        monogram.setPreferredSize(new Dimension(28, 28));
 
-        JScrollPane scrollPane = new JScrollPane(list);
-        scrollPane.setBorder(null);
-        scrollPane.setBackground(CTColors.BG_SIDEBAR);
-        scrollPane.getViewport().setBackground(CTColors.BG_SIDEBAR);
-        scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        scrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
-        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+        brandName = new JLabel("CyberTrace");
+        brandName.setFont(CTTypography.headingMd());
+        brandName.setForeground(CTColors.TEXT_PRIMARY);
+        brandCaption = new JLabel("Security Console");
+        brandCaption.setFont(CTTypography.caption());
+        brandCaption.setForeground(CTColors.TEXT_SECONDARY);
 
-        add(scrollPane, BorderLayout.CENTER);
+        JPanel brandText = new JPanel();
+        brandText.setOpaque(false);
+        brandText.setLayout(new BoxLayout(brandText, BoxLayout.Y_AXIS));
+        brandText.add(brandName);
+        brandText.add(brandCaption);
+
+        JPanel brandLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+        brandLeft.setOpaque(false);
+        brandLeft.add(monogram);
+        brandLeft.add(brandText);
+
+        collapseButton = new JButton(CTIcon.load("collapse", 14, CTColors.TEXT_SECONDARY));
+        collapseButton.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        collapseButton.setContentAreaFilled(false);
+        collapseButton.setFocusPainted(false);
+        collapseButton.setToolTipText("Colapsar navegação");
+        collapseButton.getAccessibleContext().setAccessibleName("Colapsar navegação");
+        collapseButton.addActionListener(e -> setCollapsed(!collapsed));
+
+        brand.add(brandLeft, BorderLayout.WEST);
+        brand.add(collapseButton, BorderLayout.EAST);
+        add(brand, BorderLayout.NORTH);
+
+        itemsPanel = new JPanel();
+        itemsPanel.setLayout(new BoxLayout(itemsPanel, BoxLayout.Y_AXIS));
+        itemsPanel.setOpaque(false);
+        itemsPanel.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_2, CTSpacing.SPACE_2, CTSpacing.SPACE_2, CTSpacing.SPACE_2));
+
+        JScrollPane scroll = new JScrollPane(itemsPanel);
+        scroll.setBorder(null);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.getViewport().setBackground(CTColors.BG_SIDEBAR);
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        add(scroll, BorderLayout.CENTER);
+
+        footerLabel = new JLabel("Local · sem telemetria");
+        footerLabel.setFont(CTTypography.caption());
+        footerLabel.setForeground(CTColors.TEXT_SECONDARY);
+        footerLabel.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_3, CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_2));
+        add(footerLabel, BorderLayout.SOUTH);
     }
 
     public void addItem(String id, String text, Icon icon) {
-        SidebarItem item = new SidebarItem(id, text, icon);
-        items.add(item);
-        listModel.addElement(item);
+        items.add(new SidebarItem(id, null, text, icon));
+        rebuild();
+    }
+
+    public void addGroup(String title) {
+        items.add(new SidebarItem(null, title, null, null));
+        rebuild();
     }
 
     public void setCollapsed(boolean collapsed) {
         this.collapsed = collapsed;
         setPreferredSize(new Dimension(collapsed ? collapsedWidth : expandedWidth, 0));
+        brandName.setVisible(!collapsed);
+        brandCaption.setVisible(!collapsed);
+        footerLabel.setVisible(!collapsed);
+        collapseButton.setIcon(CTIcon.load(collapsed ? "expand" : "collapse", 14, CTColors.TEXT_SECONDARY));
+        collapseButton.setToolTipText(collapsed ? "Expandir navegação" : "Colapsar navegação");
+        collapseButton.getAccessibleContext().setAccessibleName(collapseButton.getToolTipText());
+        rebuild();
         revalidate();
         repaint();
     }
@@ -81,67 +137,112 @@ public class CTSidebar extends JPanel {
     public boolean isCollapsed() { return collapsed; }
 
     public void selectItem(String id) {
-        for (int i = 0; i < listModel.getSize(); i++) {
-            if (listModel.get(i).id().equals(id)) {
-                list.setSelectedIndex(i);
-                list.ensureIndexIsVisible(i);
-                break;
+        selectedId = id;
+        for (Component component : itemsPanel.getComponents()) {
+            if (component instanceof NavButton button) {
+                button.setSelected(button.item.id.equals(id));
             }
         }
+        repaint();
     }
 
-    private static class SidebarItem {
-        private final String id;
-        private final String text;
-        private final Icon icon;
+    public String getSelectedItem() { return selectedId; }
 
-        SidebarItem(String id, String text, Icon icon) {
-            this.id = id;
-            this.text = text;
-            this.icon = icon;
+    private void rebuild() {
+        itemsPanel.removeAll();
+        for (SidebarItem item : items) {
+            if (item.groupTitle != null) {
+                if (!collapsed) {
+                    JLabel group = new JLabel(item.groupTitle.toUpperCase());
+                    group.setFont(CTTypography.label());
+                    group.setForeground(CTColors.TEXT_SECONDARY);
+                    group.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_3, CTSpacing.SPACE_2, CTSpacing.SPACE_1, CTSpacing.SPACE_2));
+                    group.setAlignmentX(Component.LEFT_ALIGNMENT);
+                    itemsPanel.add(group);
+                }
+            } else {
+                NavButton button = new NavButton(item);
+                button.setAlignmentX(Component.LEFT_ALIGNMENT);
+                itemsPanel.add(button);
+                itemsPanel.add(Box.createVerticalStrut(2));
+            }
         }
-
-        public String id() { return id; }
-        public String text() { return text; }
-        public Icon icon() { return icon; }
+        itemsPanel.add(Box.createVerticalGlue());
+        itemsPanel.revalidate();
+        itemsPanel.repaint();
+        selectItem(selectedId);
     }
 
-    private class SidebarCellRenderer extends DefaultListCellRenderer {
-        @Override
-        public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                      boolean isSelected, boolean cellHasFocus) {
-            JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-            SidebarItem item = (SidebarItem) value;
+    private record SidebarItem(String id, String groupTitle, String text, Icon icon) {}
 
-            setOpaque(true);
+    private class NavButton extends JButton {
+        private final SidebarItem item;
+        private boolean hover;
+        private boolean keyboardFocus;
+
+        NavButton(SidebarItem item) {
+            super(item.text, item.icon);
+            this.item = item;
             setFont(CTTypography.body());
-            setBorder(BorderFactory.createEmptyBorder(0, CTSpacing.SPACE_3, 0, CTSpacing.SPACE_3));
-
-            if (isSelected) {
-                setBackground(CTColors.BG_SURFACE);
-                setForeground(CTColors.TEXT_PRIMARY);
-                // Left accent bar will be painted by the list itself via custom painting
-                setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 3, 0, 0, CTColors.ACCENT_RED),
-                    BorderFactory.createEmptyBorder(0, CTSpacing.SPACE_3 - 3, 0, CTSpacing.SPACE_3)
-                ));
-            } else {
-                setBackground(CTColors.BG_SIDEBAR);
-                setForeground(CTColors.TEXT_SECONDARY);
-                setBorder(BorderFactory.createEmptyBorder(0, CTSpacing.SPACE_3, 0, CTSpacing.SPACE_3));
-            }
-
-            if (item.icon != null) {
-                setIcon(item.icon);
-                setIconTextGap(CTSpacing.SPACE_2);
-            } else {
-                setIcon(null);
-            }
-
-            setText(item.text);
+            setForeground(CTColors.TEXT_SECONDARY);
             setHorizontalAlignment(SwingConstants.LEFT);
+            setIconTextGap(CTSpacing.SPACE_2);
+            setFocusable(true);
+            setFocusPainted(false);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setOpaque(false);
+            setBorder(new javax.swing.border.EmptyBorder(0, CTSpacing.SPACE_3, 0, CTSpacing.SPACE_2));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, CTSpacing.SIDEBAR_ITEM_HEIGHT));
+            setPreferredSize(new Dimension(collapsed ? 48 : expandedWidth - 16, CTSpacing.SIDEBAR_ITEM_HEIGHT));
+            setToolTipText(collapsed ? item.text : null);
+            getAccessibleContext().setAccessibleName(item.text);
+            addActionListener(e -> {
+                if (onNavigate != null) onNavigate.accept(item.id);
+            });
+            addMouseListener(new MouseAdapter() {
+                @Override public void mouseEntered(MouseEvent e) { hover = true; repaint(); }
+                @Override public void mouseExited(MouseEvent e) { hover = false; repaint(); }
+            });
+            addFocusListener(new FocusAdapter() {
+                @Override public void focusGained(FocusEvent e) { keyboardFocus = true; repaint(); }
+                @Override public void focusLost(FocusEvent e) { keyboardFocus = false; repaint(); }
+            });
+            if (collapsed) {
+                setText("");
+                setHorizontalAlignment(SwingConstants.CENTER);
+                setBorder(new javax.swing.border.EmptyBorder(0, 0, 0, 0));
+            }
+        }
 
-            return label;
+        @Override
+        public void setSelected(boolean selected) {
+            super.setSelected(selected);
+            setForeground(selected ? CTColors.TEXT_PRIMARY : CTColors.TEXT_SECONDARY);
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            if (isSelected()) {
+                g2.setColor(CTColors.BG_SURFACE);
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 6, 6));
+                g2.setColor(CTColors.ACCENT_RED);
+                g2.fillRect(0, 4, 3, getHeight() - 8);
+            } else if (hover) {
+                g2.setColor(CTColors.BG_NAV_HOVER);
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 6, 6));
+            }
+            if (keyboardFocus && isFocusOwner() && !isSelected()) {
+                g2.setColor(CTColors.TEXT_MUTED);
+                g2.setStroke(new BasicStroke(1f));
+                g2.draw(new RoundRectangle2D.Float(1, 1, getWidth() - 3, getHeight() - 3, 6, 6));
+            }
+            g2.dispose();
+            setForeground(isSelected() ? CTColors.TEXT_PRIMARY : CTColors.TEXT_SECONDARY);
+            super.paintComponent(g);
         }
     }
 }

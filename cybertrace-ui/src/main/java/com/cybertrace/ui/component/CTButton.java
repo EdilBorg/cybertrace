@@ -5,6 +5,7 @@ import com.cybertrace.ui.theme.CTSpacing;
 import com.cybertrace.ui.theme.CTTypography;
 
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
@@ -13,23 +14,25 @@ import java.awt.event.MouseEvent;
 import java.awt.geom.RoundRectangle2D;
 
 public class CTButton extends JButton {
-    public enum Variant { PRIMARY, SECONDARY, GHOST, DANGER }
+    public enum Variant { PRIMARY, SECONDARY, GHOST, DANGER, DANGER_INLINE }
+    public enum Size { COMPACT, DEFAULT, LARGE, ICON }
 
     private final Variant variant;
-    private boolean hover = false;
-    private boolean pressed = false;
-    private boolean focus = false;
+    private Size size = Size.DEFAULT;
+    private boolean hover;
+    private boolean pressed;
+    private boolean keyboardFocus;
+    private boolean loading;
+    private Timer loadingTimer;
+    private int spinnerAngle;
 
     public CTButton(String text, Variant variant) {
-        super(text);
-        this.variant = variant;
-        init();
+        this(text, null, variant);
     }
 
     public CTButton(Icon icon, Variant variant) {
-        super(icon);
-        this.variant = variant;
-        init();
+        this(null, icon, variant);
+        this.size = Size.ICON;
     }
 
     public CTButton(String text, Icon icon, Variant variant) {
@@ -44,36 +47,116 @@ public class CTButton extends JButton {
         setBorderPainted(false);
         setContentAreaFilled(false);
         setOpaque(false);
+        setRolloverEnabled(true);
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        setPreferredSize(new Dimension(100, CTSpacing.BUTTON_HEIGHT));
-        setMinimumSize(new Dimension(80, CTSpacing.BUTTON_HEIGHT));
-
-        // Colors based on variant
-        updateColors();
+        setBorder(new EmptyBorder(0, CTSpacing.SPACE_3, 0, CTSpacing.SPACE_3));
+        setIconTextGap(CTSpacing.SPACE_2);
+        setForeground(textColor());
+        getAccessibleContext().setAccessibleName(getText());
 
         addMouseListener(new MouseAdapter() {
             @Override public void mouseEntered(MouseEvent e) {
-                if (isEnabled()) { hover = true; repaint(); }
+                hover = true;
+                repaint();
             }
             @Override public void mouseExited(MouseEvent e) {
-                hover = false; pressed = false; repaint();
+                hover = false;
+                pressed = false;
+                repaint();
             }
             @Override public void mousePressed(MouseEvent e) {
-                if (isEnabled()) { pressed = true; repaint(); }
+                if (isEnabled()) {
+                    pressed = true;
+                    repaint();
+                }
             }
             @Override public void mouseReleased(MouseEvent e) {
-                pressed = false; repaint();
+                pressed = false;
+                repaint();
             }
         });
 
         addFocusListener(new FocusAdapter() {
-            @Override public void focusGained(FocusEvent e) { focus = true; repaint(); }
-            @Override public void focusLost(FocusEvent e) { focus = false; repaint(); }
+            @Override public void focusGained(FocusEvent e) {
+                keyboardFocus = true;
+                repaint();
+            }
+            @Override public void focusLost(FocusEvent e) {
+                keyboardFocus = false;
+                repaint();
+            }
         });
     }
 
-    private void updateColors() {
-        // Background colors handled in paintComponent
+    public void setButtonSize(Size size) {
+        this.size = size == null ? Size.DEFAULT : size;
+        revalidate();
+        repaint();
+    }
+
+    public Size getButtonSize() { return size; }
+
+    public void setLoading(boolean loading) {
+        this.loading = loading;
+        setEnabled(!loading);
+        if (loading) {
+            spinnerAngle = 0;
+            if (loadingTimer == null) {
+                loadingTimer = new Timer(70, e -> {
+                    spinnerAngle = (spinnerAngle + 20) % 360;
+                    repaint();
+                });
+            }
+            loadingTimer.start();
+        } else if (loadingTimer != null) {
+            loadingTimer.stop();
+        }
+        repaint();
+    }
+
+    public boolean isLoading() { return loading; }
+
+    @Override
+    public void setText(String text) {
+        super.setText(text);
+        if (getAccessibleContext() != null) {
+            getAccessibleContext().setAccessibleName(text);
+        }
+    }
+
+    @Override
+    public Dimension getPreferredSize() {
+        Dimension explicit = super.getPreferredSize();
+        if (getPreferredSizeSet()) {
+            return explicit;
+        }
+        int height = heightForSize();
+        if (size == Size.ICON) {
+            return new Dimension(height, height);
+        }
+        FontMetrics fm = getFontMetrics(getFont());
+        int textWidth = getText() == null ? 0 : fm.stringWidth(getText());
+        int iconWidth = getIcon() == null ? 0 : getIcon().getIconWidth() + CTSpacing.SPACE_2;
+        Insets insets = getInsets();
+        int width = Math.max(88, textWidth + iconWidth + insets.left + insets.right);
+        return new Dimension(width, height);
+    }
+
+    @Override
+    public Dimension getMinimumSize() {
+        return getPreferredSize();
+    }
+
+    private int heightForSize() {
+        return switch (size) {
+            case COMPACT -> CTSpacing.BUTTON_HEIGHT_COMPACT;
+            case LARGE -> CTSpacing.BUTTON_HEIGHT_LARGE;
+            default -> CTSpacing.BUTTON_HEIGHT;
+        };
+    }
+
+    private boolean getPreferredSizeSet() {
+        return isPreferredSizeSet();
     }
 
     @Override
@@ -84,66 +167,87 @@ public class CTButton extends JButton {
         int w = getWidth();
         int h = getHeight();
         int arc = CTSpacing.RADIUS_SM;
+        Shape shape = new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, arc, arc);
 
-        // Determine colors based on state and variant
-        Color bg, fg, border;
+        Color bg = backgroundForState();
+        Color border = borderForState();
+        Color fg = textColor();
 
-        if (!isEnabled()) {
-            bg = CTColors.BG_SURFACE;
-            fg = CTColors.TEXT_MUTED;
-            border = CTColors.BORDER_SUBTLE;
-        } else if (variant == Variant.PRIMARY || variant == Variant.DANGER) {
-            Color base = variant == Variant.DANGER ? CTColors.STATUS_CRITICAL : CTColors.ACCENT_RED;
-            bg = pressed ? base.darker() : (hover ? base.brighter() : base);
-            fg = Color.WHITE;
-            border = bg;
-        } else if (variant == Variant.SECONDARY) {
-            bg = pressed ? CTColors.BG_PRIMARY : (hover ? CTColors.BG_CARD : CTColors.BG_SURFACE);
-            fg = CTColors.TEXT_PRIMARY;
-            border = CTColors.BORDER_SUBTLE;
-        } else { // GHOST
-            bg = pressed ? CTColors.BG_PRIMARY : (hover ? CTColors.BG_SURFACE : new Color(0, 0, 0, 0));
-            fg = CTColors.TEXT_PRIMARY;
-            border = hover ? CTColors.BORDER_SUBTLE : new Color(0, 0, 0, 0);
+        if (bg.getAlpha() > 0) {
+            g2.setColor(bg);
+            g2.fill(shape);
         }
-
-        // Draw background
-        Shape shape = new RoundRectangle2D.Float(0, 0, w - 1, h - 1, CTSpacing.RADIUS_SM, CTSpacing.RADIUS_SM);
-        g2.setColor(bg);
-        g2.fill(shape);
-
-        // Draw border
         if (border.getAlpha() > 0) {
             g2.setColor(border);
             g2.setStroke(new BasicStroke(CTSpacing.BORDER_WIDTH));
             g2.draw(shape);
         }
 
-        // Draw focus ring
-        if (focus && isEnabled()) {
+        if (keyboardFocus && isFocusOwner() && isEnabled()) {
+            g2.setColor(CTColors.FOCUS_RING_SOFT);
+            g2.setStroke(new BasicStroke(3f));
+            g2.draw(new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, arc, arc));
             g2.setColor(CTColors.FOCUS_RING);
-            g2.setStroke(new BasicStroke(2));
-            Shape focusShape = new RoundRectangle2D.Float(-1, -1, w + 1, h + 1, CTSpacing.RADIUS_SM + 1, CTSpacing.RADIUS_SM + 1);
-            g2.draw(focusShape);
+            g2.setStroke(new BasicStroke(2f));
+            g2.draw(new RoundRectangle2D.Float(1f, 1f, w - 2f, h - 2f, arc, arc));
         }
 
-        // Draw text/icon
-        g2.setColor(fg);
-        g2.setFont(getFont());
-        FontMetrics fm = g2.getFontMetrics();
-        int textX = (w - fm.stringWidth(getText())) / 2;
-        int textY = (h + fm.getAscent() - fm.getDescent()) / 2;
-        g2.drawString(getText(), textX, textY);
-
-        // Draw icon if present
-        if (getIcon() != null) {
-            int iconX = (w - getIcon().getIconWidth()) / 2;
-            int iconY = (h - getIcon().getIconHeight()) / 2;
-            getIcon().paintIcon(this, g2, iconX, iconY);
-        }
-
+        setForeground(fg);
         g2.dispose();
-        super.paintComponent(g);
+
+        if (loading) {
+            Timer ignored = loadingTimer;
+            super.paintComponent(g);
+            paintSpinner(g, fg);
+        } else {
+            super.paintComponent(g);
+        }
+    }
+
+    private void paintSpinner(Graphics g, Color color) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(color);
+        g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        int d = 12;
+        int x = 8;
+        int y = (getHeight() - d) / 2;
+        g2.drawArc(x, y, d, d, spinnerAngle, 250);
+        g2.dispose();
+    }
+
+    private Color backgroundForState() {
+        if (!isEnabled()) {
+            return CTColors.BG_SURFACE;
+        }
+        return switch (variant) {
+            case PRIMARY -> pressed ? CTColors.ACCENT_ACTION_PRESSED : hover ? CTColors.ACCENT_ACTION_HOVER : CTColors.ACCENT_ACTION;
+            case DANGER -> pressed ? CTColors.ACCENT_DANGER_PRESSED : hover ? CTColors.ACCENT_DANGER_HOVER : CTColors.ACCENT_DANGER;
+            case SECONDARY -> pressed ? CTColors.BG_CARD : hover ? CTColors.BG_HOVER : CTColors.BG_SURFACE;
+            case GHOST -> pressed ? CTColors.BG_CARD : hover ? CTColors.BG_SURFACE : new Color(0, 0, 0, 0);
+            case DANGER_INLINE -> pressed ? CTColors.tint(CTColors.STATUS_CRITICAL, 0.18f)
+                : hover ? CTColors.tint(CTColors.STATUS_CRITICAL, 0.12f) : new Color(0, 0, 0, 0);
+        };
+    }
+
+    private Color borderForState() {
+        if (!isEnabled()) return CTColors.BORDER_SUBTLE;
+        return switch (variant) {
+            case PRIMARY -> backgroundForState();
+            case DANGER -> backgroundForState();
+            case SECONDARY -> hover ? CTColors.BORDER_HOVER : CTColors.BORDER_SUBTLE;
+            case GHOST -> hover ? CTColors.BORDER_SUBTLE : new Color(0, 0, 0, 0);
+            case DANGER_INLINE -> CTColors.tint(CTColors.STATUS_CRITICAL, 0.4f);
+        };
+    }
+
+    private Color textColor() {
+        if (!isEnabled()) return CTColors.TEXT_MUTED;
+        return switch (variant) {
+            case PRIMARY, DANGER -> CTColors.WHITE;
+            case DANGER_INLINE -> CTColors.STATUS_CRITICAL;
+            default -> CTColors.TEXT_PRIMARY;
+        };
     }
 
     public Variant getVariant() { return variant; }

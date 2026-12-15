@@ -10,11 +10,14 @@ java {
 
 dependencies {
     implementation(project(":cybertrace-application"))
+    implementation(project(":cybertrace-core"))
+    implementation(project(":cybertrace-integration"))
     implementation(project(":cybertrace-persistence"))
     implementation("com.formdev:flatlaf:${project.property("flatlafVersion")}")
     implementation("com.miglayout:miglayout-swing:${project.property("miglayoutVersion")}")
     implementation("org.apache.xmlgraphics:batik-transcoder:${project.property("batikVersion")}")
     implementation("org.apache.xmlgraphics:batik-svggen:${project.property("batikVersion")}")
+    implementation("org.apache.xmlgraphics:batik-codec:${project.property("batikVersion")}")
 
     testImplementation(platform("org.junit:junit-bom:5.10.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")

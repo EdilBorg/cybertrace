@@ -1,10 +1,11 @@
 package com.cybertrace.ui.controller;
 
-import com.cybertrace.ui.main.MainFrame;
 import com.cybertrace.application.usecase.*;
-import com.cybertrace.ui.view.*;
+import com.cybertrace.ui.main.MainFrame;
+import com.cybertrace.ui.view.AnalyzeSiteView;
+import com.cybertrace.ui.view.Refreshable;
 
-import javax.swing.JPanel;
+import javax.swing.*;
 
 public class NavigationController {
     private final ProjectUseCases projectUC;
@@ -17,12 +18,10 @@ public class NavigationController {
     private final SettingsUseCases settingsUC;
     private final MainFrame mainFrame;
 
-    public NavigationController(
-        ProjectUseCases projectUC, AssetUseCases assetUC, AuthorizationUseCases authUC,
-        ScanUseCases scanUC, FindingUseCases findingUC, HistoryUseCases historyUC,
-        ReportUseCases reportUC, SettingsUseCases settingsUC,
-        MainFrame mainFrame
-    ) {
+    public NavigationController(ProjectUseCases projectUC, AssetUseCases assetUC, AuthorizationUseCases authUC,
+                                ScanUseCases scanUC, FindingUseCases findingUC, HistoryUseCases historyUC,
+                                ReportUseCases reportUC, SettingsUseCases settingsUC,
+                                MainFrame mainFrame) {
         this.projectUC = projectUC;
         this.assetUC = assetUC;
         this.authUC = authUC;
@@ -36,61 +35,15 @@ public class NavigationController {
 
     public void navigateTo(String section) {
         mainFrame.showView(section);
-        loadSectionData(section);
-    }
-
-    private void loadSectionData(String section) {
-        switch (section) {
-            case "dashboard" -> {
-                DashboardView view = (DashboardView) getView("dashboard");
-                if (view != null) {
-                    // Dashboard data will be loaded when the view is shown
-                }
-            }
-            case "sites" -> {
-                SitesView view = (SitesView) getView("sites");
-                if (view != null) {
-                    // Sites data will be loaded when the view is shown
-                }
-            }
-            case "vulnerabilities" -> {
-                VulnerabilitiesView view = (VulnerabilitiesView) getView("vulnerabilities");
-                if (view != null) {
-                    // Vulnerabilities data will be loaded when the view is shown
-                }
-            }
-            case "history" -> {
-                HistoryView view = (HistoryView) getView("history");
-                if (view != null) {
-                    // History data will be loaded when the view is shown
-                }
-            }
-            case "reports" -> {
-                ReportsView view = (ReportsView) getView("reports");
-                if (view != null) {
-                    // Reports data will be loaded when the view is shown
-                }
-            }
-            case "settings" -> {
-                SettingsView view = (SettingsView) getView("settings");
-                if (view != null) {
-                    // Settings data will be loaded when the view is shown
-                }
-            }
-            case "analyze" -> {
-                AnalyzeSiteView view = (AnalyzeSiteView) getView("analyze");
-                if (view != null) view.reset();
-            }
+        JPanel view = mainFrame.getView(section);
+        if (view instanceof Refreshable refreshable) {
+            refreshable.refresh();
+        }
+        if (view instanceof AnalyzeSiteView analyze && "analyze".equals(section)) {
+            analyze.onShown();
         }
     }
 
-    private JPanel getView(String section) {
-        // This would need access to MainFrame's views map
-        // For now, return null - in real implementation, MainFrame would expose a getter
-        return null;
-    }
-
-    // Getters for use cases
     public ProjectUseCases getProjectUC() { return projectUC; }
     public AssetUseCases getAssetUC() { return assetUC; }
     public AuthorizationUseCases getAuthUC() { return authUC; }

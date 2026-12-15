@@ -44,7 +44,7 @@ class ViewsSmokeTest {
             .filter(card -> card.getPreferredSize().width == 150
                 && card.getPreferredSize().height == 100)
             .count();
-        assertEquals(7, statCards);
+        assertEquals(4, statCards);
     }
 
     @Test

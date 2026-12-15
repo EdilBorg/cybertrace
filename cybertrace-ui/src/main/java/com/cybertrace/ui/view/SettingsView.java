@@ -1,522 +1,414 @@
 package com.cybertrace.ui.view;
 
+import com.cybertrace.application.usecase.SettingsUseCases;
+import com.cybertrace.core.domain.ProviderConfig;
 import com.cybertrace.ui.component.*;
 import com.cybertrace.ui.theme.CTColors;
 import com.cybertrace.ui.theme.CTSpacing;
 import com.cybertrace.ui.theme.CTTypography;
 
 import javax.swing.*;
-import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.datatransfer.StringSelection;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.*;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
-public class SettingsView extends JPanel {
-    private final CTTabbedPane tabbedPane;
+public class SettingsView extends JPanel implements Refreshable {
+    private final CTTabbedPane tabs = new CTTabbedPane();
+    private final JPanel providersPanel = Ui.column();
+    private final JPanel logsPanel = Ui.column();
+    private final Map<String, ProviderEditor> editors = new LinkedHashMap<>();
+    private SettingsUseCases settingsUC;
 
     public SettingsView() {
         setLayout(new BorderLayout());
-        setBackground(com.cybertrace.ui.theme.CTColors.BG_PRIMARY);
-        setBorder(javax.swing.BorderFactory.createEmptyBorder(CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6));
+        setBackground(CTColors.BG_PRIMARY);
+        setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6));
 
-        tabbedPane = new CTTabbedPane();
+        providersPanel.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, 0, 0, 0));
 
-        // Tab: Fornecedores
-        tabbedPane.addTab("Fornecedores", com.cybertrace.ui.component.CTIcon.load("key"), createProvidersTab());
-
-        // Tab: Análise
-        tabbedPane.addTab("Análise", com.cybertrace.ui.component.CTIcon.load("analyze"), createAnalysisTab());
-
-        // Tab: Interface
-        tabbedPane.addTab("Interface", com.cybertrace.ui.component.CTIcon.load("settings"), createInterfaceTab());
-
-        // Tab: Avançado
-        tabbedPane.addTab("Avançado", com.cybertrace.ui.component.CTIcon.load("database"), createAdvancedTab());
-
-        add(tabbedPane, BorderLayout.CENTER);
+        tabs.addTab("Fornecedores", scroll(providersPanel));
+        tabs.addTab("Análise", scroll(buildAnalysisTab()));
+        tabs.addTab("Interface", scroll(buildInterfaceTab()));
+        tabs.addTab("Avançado", scroll(buildAdvancedTab()));
+        tabs.addTab("Logs", scroll(logsPanel));
+        add(tabs, BorderLayout.CENTER);
+        buildLogs();
+        refresh();
     }
 
-    private JPanel createProvidersTab() {
-        JPanel panel = new JPanel();
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+    public void bind(SettingsUseCases settingsUC) {
+        this.settingsUC = settingsUC;
+        refresh();
+    }
+
+    @Override
+    public void refresh() {
+        loadProviders();
+        buildLogs();
+    }
+
+    private JScrollPane scroll(Component component) {
+        JScrollPane scroll = new JScrollPane(component);
+        scroll.setBorder(null);
+        scroll.getViewport().setBackground(CTColors.BG_PRIMARY);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        return scroll;
+    }
+
+    private void loadProviders() {
+        providersPanel.removeAll();
+        editors.clear();
+        List<ProviderConfig> configs = List.of();
+        if (settingsUC != null) {
+            try {
+                configs = settingsUC.listProviderConfigs();
+            } catch (RuntimeException ignored) {
+                configs = List.of();
+            }
+        }
+        Map<String, ProviderConfig> byId = new LinkedHashMap<>();
+        for (ProviderConfig config : configs) byId.put(config.providerId(), config);
+        JLabel intro = Ui.muted("As chaves são guardadas no Java KeyStore local. A chave nunca é apresentada "
+            + "em texto simples depois de guardada.");
+        intro.setAlignmentX(Component.LEFT_ALIGNMENT);
+        intro.setBorder(BorderFactory.createEmptyBorder(0, 0, CTSpacing.SPACE_4, 0));
+        providersPanel.add(intro);
+        for (String id : List.of("vulnradar", "shodan", "guardr")) {
+            ProviderEditor editor = new ProviderEditor(id, byId.get(id));
+            editors.put(id, editor);
+            providersPanel.add(editor.card());
+            providersPanel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        }
+        providersPanel.revalidate();
+        providersPanel.repaint();
+    }
+
+    private JPanel buildAnalysisTab() {
+        JPanel content = Ui.column();
+        content.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, 0, 0, 0));
+        JLabel intro = Ui.muted("Os controlos refletem o comportamento real do motor. Opções ainda não suportadas "
+            + "ficam desativadas para não simular funcionalidade.");
+        intro.setAlignmentX(Component.LEFT_ALIGNMENT);
+        content.add(intro);
+        content.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        content.add(section("Execução", List.of(
+            disabledField("Perfil padrão", "Padrão"),
+            disabledField("Profundidade máxima", "3"),
+            disabledField("Máximo de redirecionamentos", "10"),
+            disabledCheck("Seguir redirecionamentos", true),
+            disabledCheck("Permitir scan ativo", false)
+        )));
+        content.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        content.add(section("Limites de segurança", List.of(
+            disabledCheck("Bloquear alvos privados", true),
+            disabledCheck("Bloquear localhost e link-local", true),
+            disabledCheck("Exigir autorização registada", true)
+        )));
+        JLabel note = Ui.muted("O scan ativo permanece desativado no MVP. Nenhum scanner local é executado.");
+        note.setAlignmentX(Component.LEFT_ALIGNMENT);
+        note.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_3, 0, 0, 0));
+        content.add(note);
+        content.add(Box.createVerticalGlue());
+        return content;
+    }
+
+    private JPanel buildInterfaceTab() {
+        JPanel content = Ui.column();
+        content.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, 0, 0, 0));
+        content.add(Ui.muted("A interface usa o tema escuro CyberTrace e não oferece temas claros no MVP."));
+        content.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        content.add(section("Aparência", List.of(
+            disabledField("Tema", "Escuro (fixo)"),
+            disabledField("Idioma", "Português"),
+            disabledField("Densidade", "Confortável"),
+            disabledCheck("Sidebar expandida", true)
+        )));
+        JLabel note = Ui.muted("A densidade e o estado da sidebar são ajustados automaticamente ao tamanho da janela.");
+        note.setAlignmentX(Component.LEFT_ALIGNMENT);
+        note.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_3, 0, 0, 0));
+        content.add(note);
+        content.add(Box.createVerticalGlue());
+        return content;
+    }
+
+    private JPanel buildAdvancedTab() {
+        JPanel content = Ui.column();
+        content.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, 0, 0, 0));
+        Path base = Paths.get(System.getProperty("user.home"), ".cybertrace");
+        Path db = base.resolve("cybertrace.db");
+        Path keystore = base.resolve("credentials.keystore");
+        content.add(section("Dados locais", List.of(
+            readOnly("Diretório", base.toString()),
+            readOnly("Base de dados", db.toString()),
+            readOnly("Tamanho da base de dados", Files.exists(db) ? Ui.bytes(fileSize(db)) : "Ainda não criada"),
+            readOnly("KeyStore", keystore.toString())
+        )));
+        content.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        content.add(section("Ambiente", List.of(
+            readOnly("Java", System.getProperty("java.version", "—")),
+            readOnly("Sistema", System.getProperty("os.name", "—") + " " + System.getProperty("os.arch", "")),
+            readOnly("Aplicação", "CyberTrace 0.1.0")
+        )));
+        content.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        JLabel danger = Ui.label("Operações destrutivas", CTTypography.headingSm(), CTColors.TEXT_PRIMARY);
+        danger.setAlignmentX(Component.LEFT_ALIGNMENT);
+        content.add(danger);
+        content.add(Box.createVerticalStrut(CTSpacing.SPACE_2));
+        CTButton clearHistory = new CTButton("Limpar histórico", CTButton.Variant.DANGER_INLINE);
+        clearHistory.setEnabled(false);
+        clearHistory.setToolTipText("Operação indisponível: o histórico é append-only e não pode ser apagado pela UI.");
+        clearHistory.setAlignmentX(Component.LEFT_ALIGNMENT);
+        content.add(clearHistory);
+        CTButton reset = new CTButton("Apagar todos os dados", CTButton.Variant.DANGER_INLINE);
+        reset.setEnabled(false);
+        reset.setToolTipText("Operação indisponível nesta versão.");
+        reset.setAlignmentX(Component.LEFT_ALIGNMENT);
+        content.add(Box.createVerticalStrut(CTSpacing.SPACE_2));
+        content.add(reset);
+        content.add(Box.createVerticalGlue());
+        return content;
+    }
+
+    private void buildLogs() {
+        logsPanel.removeAll();
+        logsPanel.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, 0, 0, 0));
+        JLabel intro = Ui.muted("Os logs de auditoria são append-only, encadeados por HMAC e não podem ser editados pela UI.");
+        intro.setAlignmentX(Component.LEFT_ALIGNMENT);
+        logsPanel.add(intro);
+        logsPanel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+
+        Path logsDir = Paths.get(System.getProperty("user.home"), ".cybertrace", "logs");
+        Path audit = logsDir.resolve("security-audit.log");
+        CTCard card = new CTCard("Log de segurança");
+        card.setContentLayout(new BoxLayout(card.getContentPanel(), BoxLayout.Y_AXIS));
+        JLabel auditPath = Ui.label(audit.toString(), CTTypography.mono(), CTColors.TEXT_PRIMARY);
+        auditPath.setAlignmentX(Component.LEFT_ALIGNMENT);
+        card.addContent(auditPath);
+        card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_2));
+        JLabel auditState = Ui.muted(Files.exists(audit)
+            ? "Tamanho: " + Ui.bytes(fileSize(audit)) + " · as entradas são protegidas por HMAC."
+            : "O ficheiro ainda não foi criado.");
+        auditState.setAlignmentX(Component.LEFT_ALIGNMENT);
+        card.addContent(auditState);
+        card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_3));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+        actions.setAlignmentX(Component.LEFT_ALIGNMENT);
+        actions.setOpaque(false);
+        CTButton copy = new CTButton("Copiar caminho", CTButton.Variant.SECONDARY);
+        copy.setButtonSize(CTButton.Size.COMPACT);
+        copy.addActionListener(e -> {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(audit.toString()), null);
+            CTToast.show(SwingUtilities.getWindowAncestor(this), "Caminho copiado", CTToast.Type.SUCCESS);
+        });
+        CTButton openFolder = new CTButton("Abrir pasta", CTButton.Variant.GHOST);
+        openFolder.setButtonSize(CTButton.Size.COMPACT);
+        openFolder.setEnabled(Files.exists(logsDir) && Desktop.isDesktopSupported());
+        openFolder.addActionListener(e -> {
+            try {
+                Desktop.getDesktop().open(new File(logsDir.toString()));
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, "Não foi possível abrir a pasta.",
+                    "CyberTrace", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        actions.add(copy);
+        actions.add(openFolder);
+        card.addContent(actions);
+        logsPanel.add(card);
+        logsPanel.revalidate();
+        logsPanel.repaint();
+    }
+
+    private JPanel section(String title, List<JComponent> children) {
+        CTCard card = new CTCard(title);
+        card.setContentLayout(new BoxLayout(card.getContentPanel(), BoxLayout.Y_AXIS));
+        for (JComponent child : children) {
+            child.setAlignmentX(Component.LEFT_ALIGNMENT);
+            card.addContent(child);
+            card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_2));
+        }
+        card.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return card;
+    }
+
+    private JComponent disabledField(String label, String value) {
+        CTTextField field = new CTTextField(label);
+        field.setText(value);
+        field.setEnabled(false);
+        field.setToolTipText("Controlo informativo; a alteração não é suportada nesta versão.");
+        return field;
+    }
+
+    private JComponent disabledCheck(String label, boolean selected) {
+        JCheckBox check = new JCheckBox(label);
+        check.setFont(CTTypography.body());
+        check.setForeground(CTColors.TEXT_SECONDARY);
+        check.setOpaque(false);
+        check.setSelected(selected);
+        check.setEnabled(false);
+        check.setToolTipText("Controlo informativo; a alteração não é suportada nesta versão.");
+        return check;
+    }
+
+    private JComponent readOnly(String label, String value) {
+        JPanel panel = new JPanel(new BorderLayout(CTSpacing.SPACE_3, 0));
         panel.setOpaque(false);
-        panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4));
-
-        // VulnRadar
-        CTCard vrCard = new CTCard("VulnRadar");
-        vrCard.setLayout(new BorderLayout());
-
-        JPanel vrHeader = new JPanel(new BorderLayout());
-        vrHeader.setOpaque(false);
-        JLabel vrTitle = new JLabel("VulnRadar");
-        vrTitle.setFont(com.cybertrace.ui.theme.CTTypography.headingMd());
-        vrTitle.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        vrHeader.add(vrTitle, BorderLayout.WEST);
-
-        JCheckBox vrEnabled = new JCheckBox("Ativado");
-        vrEnabled.setSelected(true);
-        vrEnabled.setOpaque(false);
-        vrEnabled.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        vrHeader.add(vrEnabled, BorderLayout.EAST);
-
-        vrCard.add(vrHeader, BorderLayout.NORTH);
-
-        JPanel vrContent = new JPanel();
-        vrContent.setLayout(new BoxLayout(vrContent, BoxLayout.Y_AXIS));
-        vrContent.setOpaque(false);
-
-        CTTextField vrKey = new CTTextField("API Key");
-        vrKey.getTextField().setPreferredSize(new Dimension(400, 36));
-        vrContent.add(vrKey);
-        vrContent.add(Box.createVerticalStrut(8));
-
-        JPanel vrStatus = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
-        vrStatus.setOpaque(false);
-        CTBadge vrConnected = CTBadge.success("Conectado");
-        JLabel vrPlan = new JLabel("Plano: Free");
-        vrPlan.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        vrPlan.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        JLabel vrQuota = new JLabel("Quota: 23/25 scans");
-        vrQuota.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        vrQuota.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        vrStatus.add(vrConnected);
-        vrStatus.add(vrPlan);
-        vrStatus.add(vrQuota);
-        vrContent.add(vrStatus);
-        vrContent.add(Box.createVerticalStrut(8));
-
-        CTButton vrTest = new CTButton("Testar Conexão", CTButton.Variant.SECONDARY);
-        vrTest.addActionListener(e -> testProvider("vulnradar"));
-        vrContent.add(vrTest);
-        vrContent.add(Box.createVerticalStrut(8));
-
-        JLabel vrScanners = new JLabel("Scanners padrão: headers, tls, content, cookies, dns...");
-        vrScanners.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        vrScanners.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        vrContent.add(vrScanners);
-
-        vrCard.add(vrContent, BorderLayout.CENTER);
-        panel.add(vrCard);
-        panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
-
-        // Shodan
-        CTCard shCard = new CTCard("Shodan");
-        shCard.setLayout(new BorderLayout());
-
-        JPanel shHeader = new JPanel(new BorderLayout());
-        shHeader.setOpaque(false);
-        JLabel shTitle = new JLabel("Shodan");
-        shTitle.setFont(com.cybertrace.ui.theme.CTTypography.headingMd());
-        shTitle.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        shHeader.add(shTitle, BorderLayout.WEST);
-
-        JCheckBox shEnabled = new JCheckBox("Ativado");
-        shEnabled.setSelected(true);
-        shEnabled.setOpaque(false);
-        shEnabled.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        shHeader.add(shEnabled, BorderLayout.EAST);
-
-        shCard.add(shHeader, BorderLayout.NORTH);
-
-        JPanel shContent = new JPanel();
-        shContent.setLayout(new BoxLayout(shContent, BoxLayout.Y_AXIS));
-        shContent.setOpaque(false);
-
-        CTTextField shKey = new CTTextField("API Key");
-        shKey.getTextField().setPreferredSize(new Dimension(400, 36));
-        shContent.add(shKey);
-        shContent.add(Box.createVerticalStrut(8));
-
-        JPanel shStatus = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
-        shStatus.setOpaque(false);
-        CTBadge shConnected = CTBadge.success("Conectado");
-        JLabel shPlan = new JLabel("Plano: Membership");
-        shPlan.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        shPlan.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        JLabel shQuota = new JLabel("Quota: 87/100 queries");
-        shQuota.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        shQuota.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        shStatus.add(shConnected);
-        shStatus.add(shPlan);
-        shStatus.add(shQuota);
-        shContent.add(shStatus);
-        shContent.add(Box.createVerticalStrut(8));
-
-        CTButton shTest = new CTButton("Testar Conexão", CTButton.Variant.SECONDARY);
-        shTest.addActionListener(e -> testProvider("shodan"));
-        shContent.add(shTest);
-        shContent.add(Box.createVerticalStrut(8));
-
-        JLabel shMode = new JLabel("Modo: BYOK — Utilizador fornece chave");
-        shMode.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        shMode.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        shContent.add(shMode);
-
-        shCard.add(shContent, BorderLayout.CENTER);
-        panel.add(shCard);
-        panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
-
-        // Guardr
-        CTCard grCard = new CTCard("Guardr");
-        grCard.setLayout(new BorderLayout());
-
-        JPanel grHeader = new JPanel(new BorderLayout());
-        grHeader.setOpaque(false);
-        JLabel grTitle = new JLabel("Guardr");
-        grTitle.setFont(com.cybertrace.ui.theme.CTTypography.headingMd());
-        grTitle.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        grHeader.add(grTitle, BorderLayout.WEST);
-
-        JCheckBox grEnabled = new JCheckBox("Ativado");
-        grEnabled.setSelected(false);
-        grEnabled.setOpaque(false);
-        grEnabled.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        grHeader.add(grEnabled, BorderLayout.EAST);
-
-        grCard.add(grHeader, BorderLayout.NORTH);
-
-        JPanel grContent = new JPanel();
-        grContent.setLayout(new BoxLayout(grContent, BoxLayout.Y_AXIS));
-        grContent.setOpaque(false);
-
-        JLabel grWarning = new JLabel("⚠ Integração pendente de validação dos termos de uso");
-        grWarning.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        grWarning.setForeground(com.cybertrace.ui.theme.CTColors.STATUS_WARNING);
-        grContent.add(grWarning);
-        grContent.add(Box.createVerticalStrut(8));
-
-        CTTextField grKey = new CTTextField("API Key");
-        grKey.getTextField().setPreferredSize(new Dimension(400, 36));
-        grContent.add(grKey);
-        grContent.add(Box.createVerticalStrut(8));
-
-        JPanel grStatus = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
-        grStatus.setOpaque(false);
-        CTBadge grDisabled = CTBadge.neutral("Termos não validados para uso comercial");
-        grStatus.add(grDisabled);
-        grContent.add(grStatus);
-        grContent.add(Box.createVerticalStrut(8));
-
-        CTButton grValidate = new CTButton("Validar Termos", CTButton.Variant.PRIMARY);
-        grValidate.addActionListener(e -> validateGuardrTerms());
-        grContent.add(grValidate);
-        grContent.add(Box.createVerticalStrut(8));
-
-        CTButton grDoc = new CTButton("Documentação", CTButton.Variant.SECONDARY);
-        grDoc.addActionListener(e -> openGuardrDocs());
-        grContent.add(grDoc);
-
-        grCard.add(grContent, BorderLayout.CENTER);
-        panel.add(grCard);
-
+        panel.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_1, 0, CTSpacing.SPACE_1, 0));
+        JLabel key = Ui.label(label, CTTypography.label(), CTColors.TEXT_SECONDARY);
+        key.setPreferredSize(new Dimension(180, 20));
+        JLabel val = Ui.label(value, CTTypography.mono(), CTColors.TEXT_PRIMARY);
+        panel.add(key, BorderLayout.WEST);
+        panel.add(val, BorderLayout.CENTER);
         return panel;
     }
 
-    private JPanel createAnalysisTab() {
-        JPanel panel = new JPanel();
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        panel.setOpaque(false);
-        panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4));
-
-        CTCard defaultsCard = new CTCard("Perfil Padrão");
-        defaultsCard.setContentLayout(new BoxLayout(defaultsCard.getContentPanel(), BoxLayout.Y_AXIS));
-
-        JComboBox<String> defaultProfile = new JComboBox<>(new String[]{"Rápido", "Padrão", "Profundo"});
-        defaultProfile.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        defaultProfile.setBackground(com.cybertrace.ui.theme.CTColors.BG_CARD);
-        defaultProfile.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        defaultsCard.addContent(createLabeledField("Perfil por defecto:", defaultProfile));
-
-        JSpinner connectTimeout = new JSpinner(new SpinnerNumberModel(30, 5, 120, 5));
-        connectTimeout.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        defaultsCard.addContent(createLabeledField("Timeout de conexão (s):", connectTimeout));
-
-        JSpinner readTimeout = new JSpinner(new SpinnerNumberModel(60, 10, 300, 10));
-        readTimeout.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        defaultsCard.addContent(createLabeledField("Timeout de leitura (s):", readTimeout));
-
-        JSpinner maxRedirects = new JSpinner(new SpinnerNumberModel(10, 1, 50, 1));
-        maxRedirects.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        defaultsCard.addContent(createLabeledField("Max redirects:", maxRedirects));
-
-        CTTextField userAgent = new CTTextField("User-Agent");
-        userAgent.getTextField().setText("CyberTrace/1.0 (+https://github.com/EdilBorg/cybertrace)");
-        defaultsCard.addContent(createLabeledField("User-Agent:", userAgent));
-
-        panel.add(defaultsCard);
-        panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
-
-        CTCard behaviorCard = new CTCard("Comportamento");
-        behaviorCard.setContentLayout(new BoxLayout(behaviorCard.getContentPanel(), BoxLayout.Y_AXIS));
-
-        JCheckBox strictSsl = new JCheckBox("Validar SSL estrito");
-        strictSsl.setSelected(true);
-        strictSsl.setOpaque(false);
-        strictSsl.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        behaviorCard.addContent(strictSsl);
-
-        JCheckBox followRedirects = new JCheckBox("Seguir redirects (com revalidação DNS)");
-        followRedirects.setSelected(true);
-        followRedirects.setOpaque(false);
-        followRedirects.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        behaviorCard.addContent(followRedirects);
-
-        JCheckBox blockPrivate = new JCheckBox("Bloquear IPs privados em redirects");
-        blockPrivate.setSelected(true);
-        blockPrivate.setOpaque(false);
-        blockPrivate.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        behaviorCard.addContent(blockPrivate);
-
-        JCheckBox dnsRebinding = new JCheckBox("Proteção DNS rebinding (TTL 60s)");
-        dnsRebinding.setSelected(true);
-        dnsRebinding.setOpaque(false);
-        dnsRebinding.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        behaviorCard.addContent(dnsRebinding);
-
-        JCheckBox activeDefault = new JCheckBox("Análise ativa por defecto (requer confirmação)");
-        activeDefault.setSelected(false);
-        activeDefault.setOpaque(false);
-        activeDefault.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        behaviorCard.addContent(activeDefault);
-
-        panel.add(behaviorCard);
-
-        return panel;
+    private static long fileSize(Path path) {
+        try {
+            return Files.size(path);
+        } catch (Exception ex) {
+            return -1;
+        }
     }
 
-    private JPanel createInterfaceTab() {
-        JPanel panel = new JPanel();
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        panel.setOpaque(false);
-        panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4));
+    private class ProviderEditor {
+        private final String providerId;
+        private ProviderConfig config;
+        private final CTCard card;
+        private final CTBadge statusBadge;
+        private final JLabel statusDetail;
+        private final CTPasswordField keyField;
+        private final CTButton save;
+        private final CTButton test;
 
-        CTCard langCard = new CTCard("Idioma");
-        langCard.setContentLayout(new BoxLayout(langCard.getContentPanel(), BoxLayout.Y_AXIS));
+        ProviderEditor(String providerId, ProviderConfig config) {
+            this.providerId = providerId;
+            this.config = config;
+            boolean guardr = "guardr".equals(providerId);
+            boolean hasKey = config != null && "[ENCRYPTED]".equals(config.apiKeyEncrypted());
+            boolean enabled = config != null && config.enabled();
 
-        JComboBox<String> language = new JComboBox<>(new String[]{"Português (Portugal)", "Português (Brasil)", "English"});
-        language.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        language.setBackground(com.cybertrace.ui.theme.CTColors.BG_CARD);
-        language.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        langCard.addContent(createLabeledField("Idioma:", language));
+            card = new CTCard(providerName(providerId));
+            card.setSubtitle(providerSubtitle(providerId));
+            card.setContentLayout(new BoxLayout(card.getContentPanel(), BoxLayout.Y_AXIS));
+            card.getContentPanel().setBorder(BorderFactory.createEmptyBorder(
+                CTSpacing.SPACE_2, CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4));
 
-        JLabel langNote = new JLabel("* Requer reinício da aplicação");
-        langNote.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        langNote.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_MUTED);
-        langCard.addContent(langNote);
+            statusBadge = guardr ? CTBadge.warning("Termos pendentes")
+                : enabled && hasKey ? CTBadge.success("Configurado") : CTBadge.neutral("Não configurado");
+            statusDetail = Ui.muted(enabled && hasKey
+                ? "Chave guardada no KeyStore." : "Introduza uma chave API para ativar o fornecedor.");
+            JPanel statusRow = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+            statusRow.setOpaque(false);
+            statusRow.add(statusBadge);
+            statusRow.add(statusDetail);
+            statusRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+            card.addContent(statusRow);
+            card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_3));
 
-        panel.add(langCard);
-        panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+            keyField = new CTPasswordField("Chave API");
+            keyField.setPlaceholder(hasKey ? "Chave guardada — introduza uma nova para substituir" : "Chave API");
+            keyField.setEnabled(!guardr);
+            card.addContent(keyField);
+            card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_2));
+            JLabel quota = Ui.muted("Quota: " + (config == null || config.quotaLimit() == 0
+                ? "—" : config.quotaLimit() + " / " + config.quotaWindowSeconds() + " s"));
+            card.addContent(quota);
+            card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_3));
 
-        CTCard themeCard = new CTCard("Tema");
-        themeCard.setContentLayout(new BoxLayout(themeCard.getContentPanel(), BoxLayout.Y_AXIS));
+            save = new CTButton("Guardar", CTButton.Variant.PRIMARY);
+            save.setButtonSize(CTButton.Size.COMPACT);
+            save.setEnabled(!guardr);
+            save.setToolTipText(guardr ? "A integração Guardr depende da aprovação de termos." : null);
+            save.addActionListener(e -> saveProvider());
+            test = new CTButton("Testar ligação", CTButton.Variant.SECONDARY);
+            test.setButtonSize(CTButton.Size.COMPACT);
+            test.setEnabled(!guardr && enabled && hasKey);
+            test.setToolTipText(test.isEnabled() ? null : guardr ? "Termos pendentes." : "Guarde primeiro a chave API.");
+            test.addActionListener(e -> testProvider());
+            JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+            actions.setOpaque(false);
+            actions.add(save);
+            actions.add(test);
+            actions.setAlignmentX(Component.LEFT_ALIGNMENT);
+            card.addContent(actions);
+        }
 
-        JComboBox<String> theme = new JComboBox<>(new String[]{"Escuro (Padrão)", "Claro", "Sistema"});
-        theme.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        theme.setBackground(com.cybertrace.ui.theme.CTColors.BG_CARD);
-        theme.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        themeCard.addContent(createLabeledField("Tema:", theme));
+        CTCard card() { return card; }
 
-        panel.add(themeCard);
-        panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        private void saveProvider() {
+            String key = keyField.getPassword();
+            try {
+                if (key.isBlank() && !(config != null && "[ENCRYPTED]".equals(config.apiKeyEncrypted()))) {
+                    keyField.setError("Introduza a chave API.");
+                    return;
+                }
+                if (key.isBlank()) {
+                    settingsUC.enableProvider(providerId);
+                } else {
+                    ProviderConfig updated = new ProviderConfig(providerId, true, key,
+                        config == null ? List.of() : config.defaultScanners(),
+                        config == null ? 0 : config.quotaLimit(),
+                        config == null ? 0 : config.quotaWindowSeconds());
+                    settingsUC.updateProviderConfig(providerId, updated);
+                }
+                CTToast.show(SwingUtilities.getWindowAncestor(this.card), "Fornecedor guardado", CTToast.Type.SUCCESS);
+                refresh();
+            } catch (RuntimeException ex) {
+                keyField.setError("Não foi possível guardar a chave.");
+            }
+        }
 
-        CTCard densityCard = new CTCard("Densidade");
-        densityCard.setContentLayout(new BoxLayout(densityCard.getContentPanel(), BoxLayout.Y_AXIS));
-
-        JComboBox<String> density = new JComboBox<>(new String[]{"Compacta", "Confortável", "Espaçosa"});
-        density.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        density.setBackground(com.cybertrace.ui.theme.CTColors.BG_CARD);
-        density.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        densityCard.addContent(createLabeledField("Densidade:", density));
-
-        JLabel densityNote = new JLabel("Altura linha tabela: 32px / 40px / 48px");
-        densityNote.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        densityNote.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        densityCard.addContent(densityNote);
-
-        panel.add(densityCard);
-        panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
-
-        CTCard sidebarCard = new CTCard("Sidebar");
-        sidebarCard.setContentLayout(new BoxLayout(sidebarCard.getContentPanel(), BoxLayout.Y_AXIS));
-
-        JCheckBox sidebarExpanded = new JCheckBox("Iniciar expandida");
-        sidebarExpanded.setSelected(true);
-        sidebarExpanded.setOpaque(false);
-        sidebarExpanded.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        sidebarCard.addContent(sidebarExpanded);
-
-        JCheckBox sidebarTooltips = new JCheckBox("Mostrar tooltips no modo colapsado");
-        sidebarTooltips.setSelected(true);
-        sidebarTooltips.setOpaque(false);
-        sidebarTooltips.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        sidebarCard.addContent(sidebarTooltips);
-
-        panel.add(sidebarCard);
-
-        return panel;
+        private void testProvider() {
+            if (settingsUC == null) return;
+            test.setEnabled(false);
+            test.setText("A testar…");
+            var future = settingsUC.testProviderConnection(providerId);
+            future.whenComplete((result, error) -> SwingUtilities.invokeLater(() -> {
+                test.setText("Testar ligação");
+                test.setEnabled(true);
+                if (error != null || result == null) {
+                    statusDetail.setText("Teste falhou: " + (error == null ? "sem resposta" : error.getMessage()));
+                    statusDetail.setForeground(CTColors.STATUS_CRITICAL);
+                    return;
+                }
+                if (result.success()) {
+                    statusBadge.setText("Conectado");
+                    statusBadge.setForeground(CTColors.STATUS_SUCCESS);
+                    statusDetail.setText(result.message() == null ? "Ligação validada."
+                        : result.message() + (result.quotaRemaining() > 0
+                            ? " · quota restante: " + result.quotaRemaining() : ""));
+                    statusDetail.setForeground(CTColors.TEXT_SECONDARY);
+                } else {
+                    statusBadge.setText("Erro");
+                    statusBadge.setForeground(CTColors.STATUS_CRITICAL);
+                    statusDetail.setText(result.message() == null ? "Ligação recusada." : result.message());
+                    statusDetail.setForeground(CTColors.STATUS_CRITICAL);
+                }
+            }));
+        }
     }
 
-    private JPanel createAdvancedTab() {
-        JPanel panel = new JPanel();
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        panel.setOpaque(false);
-        panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4));
-
-        CTCard dataCard = new CTCard("Dados");
-        dataCard.setContentLayout(new BoxLayout(dataCard.getContentPanel(), BoxLayout.Y_AXIS));
-
-        CTTextField dataDir = new CTTextField("Diretório de dados");
-        dataDir.getTextField().setText(System.getProperty("user.home") + "/.cybertrace");
-        dataDir.getTextField().setEditable(false);
-        dataCard.addContent(createLabeledField("Diretório de dados:", dataDir));
-
-        JLabel dbSize = new JLabel("Tamanho BD: 12.4 MB");
-        dbSize.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        dbSize.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        dataCard.addContent(dbSize);
-
-        JLabel lastBackup = new JLabel("Último backup: Nunca");
-        lastBackup.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        lastBackup.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        dataCard.addContent(lastBackup);
-
-        JPanel dataButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        dataButtons.setOpaque(false);
-        CTButton exportData = new CTButton("Exportar Dados", CTButton.Variant.SECONDARY);
-        CTButton importData = new CTButton("Importar Dados", CTButton.Variant.SECONDARY);
-        CTButton backupNow = new CTButton("Backup Agora", CTButton.Variant.PRIMARY);
-        dataButtons.add(exportData);
-        dataButtons.add(importData);
-        dataButtons.add(backupNow);
-        dataCard.addContent(dataButtons);
-
-        panel.add(dataCard);
-        panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
-
-        CTCard logsCard = new CTCard("Logs");
-        logsCard.setContentLayout(new BoxLayout(logsCard.getContentPanel(), BoxLayout.Y_AXIS));
-
-        JComboBox<String> logLevel = new JComboBox<>(new String[]{"DEBUG", "INFO", "WARN", "ERROR"});
-        logLevel.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        logLevel.setBackground(com.cybertrace.ui.theme.CTColors.BG_CARD);
-        logLevel.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        logsCard.addContent(createLabeledField("Nível:", logLevel));
-
-        JLabel logFile = new JLabel("Ficheiro: ~/.cybertrace/logs/cybertrace.log");
-        logFile.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        logFile.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        logsCard.addContent(logFile);
-
-        JCheckBox dailyRotation = new JCheckBox("Rotação diária");
-        dailyRotation.setSelected(true);
-        dailyRotation.setOpaque(false);
-        dailyRotation.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        logsCard.addContent(dailyRotation);
-
-        JCheckBox maxFiles = new JCheckBox("Máx 10 ficheiros");
-        maxFiles.setSelected(true);
-        maxFiles.setOpaque(false);
-        maxFiles.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        logsCard.addContent(maxFiles);
-
-        JCheckBox maxSize = new JCheckBox("Máx 50 MB");
-        maxSize.setSelected(true);
-        maxSize.setOpaque(false);
-        maxSize.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        logsCard.addContent(maxSize);
-
-        JCheckBox securityLog = new JCheckBox("Log de segurança (append-only, HMAC)");
-        securityLog.setSelected(true);
-        securityLog.setOpaque(false);
-        securityLog.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        logsCard.addContent(securityLog);
-
-        JPanel logsButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        logsButtons.setOpaque(false);
-        CTButton viewLogs = new CTButton("Ver Logs", CTButton.Variant.SECONDARY);
-        CTButton clearLogs = new CTButton("Limpar Logs", CTButton.Variant.DANGER);
-        logsButtons.add(viewLogs);
-        logsButtons.add(clearLogs);
-        logsCard.addContent(logsButtons);
-
-        panel.add(logsCard);
-        panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
-
-        CTCard resetCard = new CTCard("Redefinir");
-        resetCard.setContentLayout(new BoxLayout(resetCard.getContentPanel(), BoxLayout.Y_AXIS));
-
-        JLabel resetWarning = new JLabel("⚠ Estas ações são irreversíveis");
-        resetWarning.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        resetWarning.setForeground(com.cybertrace.ui.theme.CTColors.STATUS_WARNING);
-        resetCard.addContent(resetWarning);
-
-        JPanel resetButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        resetButtons.setOpaque(false);
-        CTButton resetSettings = new CTButton("Redefinir Configurações", CTButton.Variant.SECONDARY);
-        CTButton clearHistory = new CTButton("Limpar Histórico", CTButton.Variant.DANGER);
-        CTButton resetComplete = new CTButton("Reset Completo", CTButton.Variant.DANGER);
-        resetButtons.add(resetSettings);
-        resetButtons.add(clearHistory);
-        resetButtons.add(resetComplete);
-        resetCard.addContent(resetButtons);
-
-        panel.add(resetCard);
-        panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
-
-        CTCard aboutCard = new CTCard("Sobre");
-        aboutCard.setContentLayout(new BoxLayout(aboutCard.getContentPanel(), BoxLayout.Y_AXIS));
-
-        JLabel version = new JLabel("CyberTrace v1.0.0-SNAPSHOT");
-        version.setFont(com.cybertrace.ui.theme.CTTypography.body());
-        aboutCard.addContent(version);
-
-        JLabel tech = new JLabel("Java 21  |  Swing (FlatLaf)  |  SQLite  |  Gradle");
-        tech.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        tech.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        aboutCard.addContent(tech);
-
-        JLabel license = new JLabel("Licença: Pendente");
-        license.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        license.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        aboutCard.addContent(license);
-
-        JLabel copyright = new JLabel("© 2026 EdilBorg");
-        copyright.setFont(com.cybertrace.ui.theme.CTTypography.caption());
-        copyright.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        aboutCard.addContent(copyright);
-
-        JPanel aboutButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        aboutButtons.setOpaque(false);
-        CTButton viewLicenses = new CTButton("Ver Licenças de Terceiros", CTButton.Variant.SECONDARY);
-        CTButton checkUpdates = new CTButton("Verificar Atualizações", CTButton.Variant.SECONDARY);
-        aboutButtons.add(viewLicenses);
-        aboutButtons.add(checkUpdates);
-        aboutCard.addContent(aboutButtons);
-
-        panel.add(aboutCard);
-
-        return panel;
+    private static String providerName(String id) {
+        return switch (id) {
+            case "vulnradar" -> "VulnRadar";
+            case "shodan" -> "Shodan";
+            case "guardr" -> "Guardr";
+            default -> id;
+        };
     }
 
-    private JPanel createLabeledField(String label, Component field) {
-        JPanel panel = new JPanel(new BorderLayout(8, 0));
-        panel.setOpaque(false);
-        JLabel lbl = new JLabel(label);
-        lbl.setFont(com.cybertrace.ui.theme.CTTypography.label());
-        lbl.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
-        lbl.setPreferredSize(new Dimension(180, 36));
-        panel.add(lbl, BorderLayout.WEST);
-        panel.add(field, BorderLayout.CENTER);
-        return panel;
-    }
-
-    private void testProvider(String providerId) {
-        // Test provider connection
-    }
-
-    private void validateGuardrTerms() {
-        // Open Guardr terms validation
-    }
-
-    private void openGuardrDocs() {
-        // Open Guardr documentation
+    private static String providerSubtitle(String id) {
+        return switch (id) {
+            case "vulnradar" -> "Análise passiva de headers, TLS, cookies e conteúdo público.";
+            case "shodan" -> "Inteligência de infraestrutura pública, apresentada separadamente dos findings.";
+            case "guardr" -> "Integração condicional sujeita a aprovação de termos.";
+            default -> "";
+        };
     }
 }

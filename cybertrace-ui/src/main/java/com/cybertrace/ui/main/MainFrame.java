@@ -1,51 +1,51 @@
 package com.cybertrace.ui.main;
 
+import com.cybertrace.application.usecase.*;
 import com.cybertrace.ui.component.CTButton;
+import com.cybertrace.ui.component.CTIcon;
 import com.cybertrace.ui.component.CTSidebar;
 import com.cybertrace.ui.component.CTToast;
 import com.cybertrace.ui.controller.NavigationController;
 import com.cybertrace.ui.theme.CTColors;
-import com.cybertrace.ui.theme.CTSpacing;
 import com.cybertrace.ui.theme.CTTheme;
 import com.cybertrace.ui.view.*;
 
-import com.cybertrace.application.usecase.*;
-
 import javax.swing.*;
 import java.awt.*;
-import java.util.HashMap;
+import java.awt.event.ActionEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.function.Consumer;
 
 public class MainFrame extends JFrame {
-    private CTSidebar sidebar;
     private final CardLayout cardLayout = new CardLayout();
-    private final JPanel contentPane = new JPanel(cardLayout);
-    private final Map<String, JPanel> views = new HashMap<>();
+    private final JPanel cardPanel = new JPanel(cardLayout);
+    private final Map<String, JPanel> views = new LinkedHashMap<>();
+    private final Map<String, Section> sections = new LinkedHashMap<>();
+    private CTSidebar sidebar;
     private NavigationController navController;
+    private JLabel pageTitle;
+    private JLabel pageSubtitle;
+    private CTButton refreshButton;
+    private boolean compactLayout;
 
-    public MainFrame(
-        ProjectUseCases projectUC,
-        AssetUseCases assetUC,
-        AuthorizationUseCases authUC,
-        ScanUseCases scanUC,
-        FindingUseCases findingUC,
-        HistoryUseCases historyUC,
-        ReportUseCases reportUC,
-        SettingsUseCases settingsUC
-    ) {
+    public MainFrame(ProjectUseCases projectUC, AssetUseCases assetUC, AuthorizationUseCases authUC,
+                     ScanUseCases scanUC, FindingUseCases findingUC, HistoryUseCases historyUC,
+                     ReportUseCases reportUC, SettingsUseCases settingsUC) {
         initFrame();
+        initSections();
         initSidebar();
-        initViews();
-        initHeader();
+        initViews(projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC);
+        initTopBar();
         layoutComponents();
-
-        navController = new NavigationController(
-            projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC, this
-        );
-
+        navController = new NavigationController(projectUC, assetUC, authUC, scanUC, findingUC,
+            historyUC, reportUC, settingsUC, this);
+        bindShortcuts();
         navController.navigateTo("dashboard");
     }
+
+    private record Section(String title, String subtitle) {}
 
     private void initFrame() {
         setTitle("CyberTrace");
@@ -53,88 +53,198 @@ public class MainFrame extends JFrame {
         setMinimumSize(new Dimension(900, 600));
         setLayout(new BorderLayout());
         CTTheme.install();
-        CTTheme.applyCustomColors();
         CTTheme.applyGlobalFont(com.cybertrace.ui.theme.CTTypography.body());
+        Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+        int width = Math.min(1280, Math.max(900, screen.width - 80));
+        int height = Math.min(800, Math.max(600, screen.height - 80));
+        setSize(width, height);
         setLocationRelativeTo(null);
+        addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent e) {
+                updateResponsiveLayout(getWidth());
+            }
+        });
+    }
+
+    private void initSections() {
+        sections.put("dashboard", new Section("Dashboard", "Visão geral da postura de segurança dos websites autorizados"));
+        sections.put("analyze", new Section("Analisar Site", "Configurar uma análise passiva de um website autorizado"));
+        sections.put("sites", new Section("Sites", "Inventário de websites e estado das autorizações e análises"));
+        sections.put("vulnerabilities", new Section("Vulnerabilidades", "Findings dos fornecedores externos e estado de triagem"));
+        sections.put("history", new Section("Histórico", "Operações aos fornecedores e conteúdo sanitizado"));
+        sections.put("reports", new Section("Relatórios", "Relatórios gerados a partir das análises autorizadas"));
+        sections.put("settings", new Section("Configurações", "Preferências, fornecedores e dados locais"));
     }
 
     private void initSidebar() {
         sidebar = new CTSidebar(this::handleNavigation);
-        sidebar.addItem("dashboard", "Dashboard", com.cybertrace.ui.component.CTIcon.load("dashboard"));
-        sidebar.addItem("analyze", "Analisar Site", com.cybertrace.ui.component.CTIcon.load("analyze"));
-        sidebar.addItem("sites", "Sites", com.cybertrace.ui.component.CTIcon.load("sites"));
-        sidebar.addItem("vulnerabilities", "Vulnerabilidades", com.cybertrace.ui.component.CTIcon.load("vulnerabilities"));
-        sidebar.addItem("history", "Histórico", com.cybertrace.ui.component.CTIcon.load("history"));
-        sidebar.addItem("reports", "Relatórios", com.cybertrace.ui.component.CTIcon.load("reports"));
-        sidebar.addItem("settings", "Configurações", com.cybertrace.ui.component.CTIcon.load("settings"));
+        sidebar.addGroup("Operação");
+        sidebar.addItem("dashboard", "Dashboard", CTIcon.load("dashboard", 18));
+        sidebar.addItem("analyze", "Analisar Site", CTIcon.load("analyze", 18));
+        sidebar.addGroup("Inventário");
+        sidebar.addItem("sites", "Sites", CTIcon.load("globe", 18));
+        sidebar.addItem("vulnerabilities", "Vulnerabilidades", CTIcon.load("bug", 18));
+        sidebar.addGroup("Evidências");
+        sidebar.addItem("history", "Histórico", CTIcon.load("history", 18));
+        sidebar.addItem("reports", "Relatórios", CTIcon.load("reports", 18));
+        sidebar.addGroup("Sistema");
+        sidebar.addItem("settings", "Configurações", CTIcon.load("settings", 18));
     }
 
-    private void initHeader() {
-        // Header handled in layout
-    }
+    private void initViews(ProjectUseCases projectUC, AssetUseCases assetUC, AuthorizationUseCases authUC,
+                           ScanUseCases scanUC, FindingUseCases findingUC, HistoryUseCases historyUC,
+                           ReportUseCases reportUC, SettingsUseCases settingsUC) {
+        DashboardView dashboard = new DashboardView();
+        dashboard.bind(projectUC, assetUC, scanUC, findingUC, historyUC, settingsUC);
+        dashboard.setNavigator(this::handleNavigation);
+        views.put("dashboard", dashboard);
 
-    private void initViews() {
-        views.put("dashboard", new DashboardView());
-        views.put("analyze", new AnalyzeSiteView());
-        views.put("sites", new SitesView());
-        views.put("vulnerabilities", new VulnerabilitiesView());
-        views.put("history", new HistoryView());
-        views.put("reports", new ReportsView());
-        views.put("settings", new SettingsView());
+        AnalyzeSiteView analyze = new AnalyzeSiteView();
+        analyze.bind(projectUC, assetUC, authUC, scanUC, findingUC, settingsUC);
+        analyze.setNavigator(this::handleNavigation);
+        views.put("analyze", analyze);
+
+        SitesView sites = new SitesView();
+        sites.bind(projectUC, assetUC, authUC, scanUC, findingUC);
+        sites.setNavigator(this::handleNavigation);
+        views.put("sites", sites);
+
+        VulnerabilitiesView vulnerabilities = new VulnerabilitiesView();
+        vulnerabilities.bind(findingUC, assetUC, projectUC);
+        vulnerabilities.setNavigator(this::handleNavigation);
+        views.put("vulnerabilities", vulnerabilities);
+
+        HistoryView history = new HistoryView();
+        history.bind(historyUC);
+        history.setNavigator(this::handleNavigation);
+        views.put("history", history);
+
+        ReportsView reports = new ReportsView();
+        reports.bind(reportUC, projectUC, assetUC);
+        views.put("reports", reports);
+
+        SettingsView settings = new SettingsView();
+        settings.bind(settingsUC);
+        views.put("settings", settings);
 
         for (Map.Entry<String, JPanel> entry : views.entrySet()) {
-            contentPane.add(entry.getValue(), entry.getKey());
+            cardPanel.add(entry.getValue(), entry.getKey());
         }
     }
 
+    private void initTopBar() {
+        JPanel topBar = new JPanel(new BorderLayout());
+        topBar.setName("topBar");
+        topBar.setBackground(CTColors.BG_PRIMARY);
+        topBar.setPreferredSize(new Dimension(0, 56));
+
+        pageTitle = new JLabel();
+        pageTitle.setFont(com.cybertrace.ui.theme.CTTypography.titlePage());
+        pageTitle.setForeground(CTColors.TEXT_PRIMARY);
+        pageSubtitle = new JLabel();
+        pageSubtitle.setFont(com.cybertrace.ui.theme.CTTypography.bodySm());
+        pageSubtitle.setForeground(CTColors.TEXT_SECONDARY);
+
+        JPanel text = new JPanel();
+        text.setOpaque(false);
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        text.add(pageTitle);
+        text.add(pageSubtitle);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        refreshButton = new CTButton("Atualizar", CTIcon.load("refresh", 16, CTColors.TEXT_PRIMARY), CTButton.Variant.SECONDARY);
+        refreshButton.setToolTipText("Atualizar os dados desta secção");
+        refreshButton.addActionListener(e -> refreshCurrentView());
+        actions.add(refreshButton);
+
+        topBar.add(text, BorderLayout.CENTER);
+        topBar.add(actions, BorderLayout.EAST);
+        topBar.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 1, 0, CTColors.BORDER_SUBTLE),
+            BorderFactory.createEmptyBorder(4, 24, 4, 24)
+        ));
+        add(topBar, BorderLayout.NORTH);
+    }
+
     private void layoutComponents() {
-        // Header
-        JPanel header = new JPanel(new BorderLayout());
-        header.setBackground(com.cybertrace.ui.theme.CTColors.BG_SIDEBAR);
-        header.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, com.cybertrace.ui.theme.CTColors.BORDER_SUBTLE));
-        header.setPreferredSize(new Dimension(0, 48));
-
-        JLabel titleLabel = new JLabel("CyberTrace");
-        titleLabel.setFont(com.cybertrace.ui.theme.CTTypography.headingMd());
-        titleLabel.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_PRIMARY);
-        titleLabel.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 24, 0, 0));
-        header.add(titleLabel, BorderLayout.WEST);
-
-        // Right side: user menu, theme toggle, etc.
-        JPanel headerRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
-        headerRight.setOpaque(false);
-
-        CTButton themeToggle = new CTButton("☀", CTButton.Variant.GHOST);
-        themeToggle.setToolTipText("Alternar tema");
-        headerRight.add(themeToggle);
-
-        CTButton refreshButton = new CTButton("↻", CTButton.Variant.GHOST);
-        refreshButton.setToolTipText("Atualizar");
-        headerRight.add(refreshButton);
-
-        header.add(headerRight, BorderLayout.EAST);
-
-        add(header, BorderLayout.NORTH);
+        JPanel content = new JPanel(new BorderLayout());
+        content.setBackground(CTColors.BG_PRIMARY);
+        content.add(cardPanel, BorderLayout.CENTER);
+        cardPanel.setBackground(CTColors.BG_PRIMARY);
         add(sidebar, BorderLayout.WEST);
-        add(contentPane, BorderLayout.CENTER);
+        add(content, BorderLayout.CENTER);
+    }
+
+    private void bindShortcuts() {
+        JRootPane root = getRootPane();
+        String[] order = {"dashboard", "analyze", "sites", "vulnerabilities", "history", "reports", "settings"};
+        for (int i = 0; i < order.length; i++) {
+            final String id = order[i];
+            int key = java.awt.event.KeyEvent.VK_1 + i;
+            String action = "navigate-" + id;
+            root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(key, java.awt.event.InputEvent.CTRL_DOWN_MASK), action);
+            root.getActionMap().put(action, new AbstractAction() {
+                @Override public void actionPerformed(ActionEvent e) {
+                    if (navController != null) navController.navigateTo(id);
+                }
+            });
+        }
     }
 
     public void showView(String viewId) {
-        cardLayout.show(contentPane, viewId);
+        if (!views.containsKey(viewId)) return;
+        cardLayout.show(cardPanel, viewId);
         sidebar.selectItem(viewId);
+        Section section = sections.get(viewId);
+        if (section != null) {
+            pageTitle.setText(section.title());
+            pageSubtitle.setText(section.subtitle());
+        }
+        refreshButton.setEnabled(views.get(viewId) instanceof Refreshable);
+        setTitle("CyberTrace — " + (section == null ? viewId : section.title()));
+    }
+
+    private void refreshCurrentView() {
+        JPanel current = views.values().stream()
+            .filter(JPanel::isVisible)
+            .findFirst()
+            .orElse(null);
+        if (current instanceof Refreshable refreshable) {
+            refreshable.refresh();
+        }
     }
 
     private void handleNavigation(String viewId) {
-        navController.navigateTo(viewId);
+        if (navController != null) navController.navigateTo(viewId);
     }
 
-    public void showToast(String message, com.cybertrace.ui.component.CTToast.Type type) {
+    private void updateResponsiveLayout(int width) {
+        boolean compact = width < 1100;
+        if (compact != compactLayout) {
+            compactLayout = compact;
+            sidebar.setCollapsed(compact);
+            revalidate();
+        }
+        int padding = compact ? 16 : 24;
+        JPanel topBar = (JPanel) getContentPane().getComponent(0);
+        topBar.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 1, 0, CTColors.BORDER_SUBTLE),
+            BorderFactory.createEmptyBorder(8, padding, 8, padding)
+        ));
+    }
+
+    public JPanel getView(String viewId) { return views.get(viewId); }
+
+    public void showToast(String message, CTToast.Type type) {
         CTToast.show(this, message, type);
     }
 
-    public void showToast(String message, com.cybertrace.ui.component.CTToast.Type type, String actionText, java.awt.event.ActionListener action) {
-        com.cybertrace.ui.component.CTToast.show(this, message, type, actionText, action);
+    public void showToast(String message, CTToast.Type type, String actionText, java.awt.event.ActionListener action) {
+        CTToast.show(this, message, type, actionText, action);
     }
 
     public NavigationController getNavController() { return navController; }
+    public CTSidebar getSidebar() { return sidebar; }
 }
