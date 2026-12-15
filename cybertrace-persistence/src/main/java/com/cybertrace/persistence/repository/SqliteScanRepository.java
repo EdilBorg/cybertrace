@@ -19,12 +19,12 @@ public class SqliteScanRepository implements ScanRepository {
     }
 
     private static final String INSERT = """
-        INSERT INTO scans (id, asset_id, status, started_at, completed_at, providers_requested, trigger, scope_json, profile)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO scans (id, asset_id, status, started_at, completed_at, providers_requested, trigger, scope_json, profile, authorization_attested, authorization_attested_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
     private static final String UPDATE = """
-        UPDATE scans SET status = ?, completed_at = ?, scope_json = ?, profile = ? WHERE id = ?
+        UPDATE scans SET status = ?, completed_at = ?, scope_json = ?, profile = ?, authorization_attested = ?, authorization_attested_at = ? WHERE id = ?
         """;
 
     private static final String SELECT_BY_ID = "SELECT * FROM scans WHERE id = ?";
@@ -47,7 +47,9 @@ public class SqliteScanRepository implements ScanRepository {
                             if (scan.completedAt() != null) ps.setLong(2, scan.completedAt()); else ps.setNull(2, Types.BIGINT);
                             ps.setString(3, scan.scope().toJson());
                             ps.setString(4, scan.profile().name());
-                            ps.setString(5, scan.id());
+                            ps.setInt(5, scan.authorizationAttested() ? 1 : 0);
+                            if (scan.authorizationAttestedAt() != null) ps.setLong(6, scan.authorizationAttestedAt()); else ps.setNull(6, Types.BIGINT);
+                            ps.setString(7, scan.id());
                             ps.executeUpdate();
                         }
                     } else {
@@ -62,6 +64,8 @@ public class SqliteScanRepository implements ScanRepository {
                             ps.setString(7, scan.trigger().name());
                             ps.setString(8, scan.scope().toJson());
                             ps.setString(9, scan.profile().name());
+                            ps.setInt(10, scan.authorizationAttested() ? 1 : 0);
+                            if (scan.authorizationAttestedAt() != null) ps.setLong(11, scan.authorizationAttestedAt()); else ps.setNull(11, Types.BIGINT);
                             ps.executeUpdate();
                         }
                     }
@@ -158,6 +162,8 @@ public class SqliteScanRepository implements ScanRepository {
         com.cybertrace.core.domain.ScanProfile profile = profileStr != null && !profileStr.isBlank()
             ? com.cybertrace.core.domain.ScanProfile.valueOf(profileStr)
             : com.cybertrace.core.domain.ScanProfile.STANDARD;
+        boolean attested = rs.getInt("authorization_attested") == 1;
+        Long attestedAt = rs.getObject("authorization_attested_at") != null ? rs.getLong("authorization_attested_at") : null;
         return new Scan(
             rs.getString("id"),
             rs.getString("asset_id"),
@@ -167,7 +173,9 @@ public class SqliteScanRepository implements ScanRepository {
             providers,
             ScanTrigger.valueOf(rs.getString("trigger")),
             scope,
-            profile
+            profile,
+            attested,
+            attestedAt
         );
     }
 }

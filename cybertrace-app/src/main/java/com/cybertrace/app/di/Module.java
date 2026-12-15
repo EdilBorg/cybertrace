@@ -17,6 +17,7 @@ import com.cybertrace.reporting.*;
 import com.cybertrace.security.*;
 import com.cybertrace.ui.controller.NavigationController;
 import com.cybertrace.ui.main.MainFrame;
+import com.cybertrace.ui.view.SitesView;
 
 import javax.swing.*;
 import java.nio.file.Path;
@@ -117,18 +118,18 @@ public class Module {
         // Register configured providers
         registerConfiguredProviders();
 
-    // Application services
-    this.executor = Executors.newCachedThreadPool();
-    this.scanOrchestrator = new ScanOrchestratorImpl(
-        authEnforcer, scanRepo, assetRepo, providerRegistry, scanResultRepo,
-        findingRepo, historyRepo, correlator, auditLogger, credentialManager, executor
-    );
+        // Application services
+        this.executor = Executors.newCachedThreadPool();
+        this.scanOrchestrator = new ScanOrchestratorImpl(
+            authEnforcer, scanRepo, assetRepo, providerRegistry, scanResultRepo,
+            findingRepo, historyRepo, correlator, auditLogger, credentialManager, executor
+        );
 
         // Use Cases
         this.projectUC = new ProjectUseCases(projectRepo);
         this.assetUC = new AssetUseCases(assetRepo, authRepo);
         this.authUC = new AuthorizationUseCases(authRepo);
-        this.scanUC = new ScanUseCases(scanOrchestrator, scanRepo, assetRepo, authEnforcer);
+        this.scanUC = new ScanUseCases(scanOrchestrator, scanRepo, assetRepo, projectRepo, authEnforcer, targetValidator);
         this.findingUC = new FindingUseCases(findingRepo, scanRepo);
         this.historyUC = new HistoryUseCases(historyRepo);
         this.reportUC = new ReportUseCases(reportRepo, findingRepo, scanRepo, projectRepo, assetRepo,
@@ -144,6 +145,12 @@ public class Module {
             projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC
         );
         this.navController = mainFrame.getNavController();
+        
+        // Set MainFrame reference on SitesView for cross-view navigation
+        JPanel sitesView = mainFrame.getView("sites");
+        if (sitesView instanceof SitesView) {
+            ((SitesView) sitesView).setMainFrame(mainFrame);
+        }
     }
 
     private void registerConfiguredProviders() {

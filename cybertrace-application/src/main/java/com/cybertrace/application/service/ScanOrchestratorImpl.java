@@ -75,37 +75,47 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
     @Override
     public CompletableFuture<Scan> startScan(String assetId, List<String> providerIds,
                                              ScanProfile profile, ScanTrigger trigger, ScanScope scope) {
-        CompletableFuture<Scan> future = CompletableFuture.supplyAsync(() -> {
-            Scan scan = Scan.create(assetId, providerIds, trigger, scope, profile);
-            scan = scanRepo.save(scan);
+        // Create and save scan synchronously to get the scan ID immediately
+        Scan scan = Scan.create(assetId, providerIds, trigger, scope, profile);
+        scan = scanRepo.save(scan);
 
-            Scan currentScan = scan.withStatus(Scan.ScanStatus.RUNNING);
-            scanRepo.save(currentScan);
+        Scan currentScan = scan.withStatus(Scan.ScanStatus.RUNNING);
+        scanRepo.save(currentScan);
 
-            String assetUrl = assetRepo.findById(assetId)
-                .map(Asset::value)
-                .orElseThrow(() -> new IllegalArgumentException("Asset not found: " + assetId));
+        String assetUrl = assetRepo.findById(assetId)
+            .map(Asset::value)
+            .orElseThrow(() -> new IllegalArgumentException("Asset not found: " + assetId));
 
-            try {
-                List<String> missingProviders = providerIds.stream()
-                    .filter(id -> providerRegistry.get(id) == null)
-                    .toList();
-                if (!missingProviders.isEmpty()) {
-                    throw new ProviderException(ProviderException.Code.PROVIDER_ERROR,
-                        "Providers not registered: " + missingProviders);
+        // Validate providers before starting async work
+        List<String> missingProviders = providerIds.stream()
+            .filter(id -> providerRegistry.get(id) == null)
+            .toList();
+        if (!missingProviders.isEmpty()) {
+            Scan failedScan = currentScan.withStatus(Scan.ScanStatus.FAILED);
+            scanRepo.save(failedScan);
+            return CompletableFuture.failedFuture(
+                new ProviderException(ProviderException.Code.PROVIDER_ERROR,
+                    "Providers not registered: " + missingProviders));
+        }
+
+        List<ProviderConfig> providerConfigs = providerIds.stream()
+            .map(id -> {
+                String apiKey = credentialStore.retrieve(id);
+                if (apiKey == null || apiKey.isBlank()) {
+                    throw new ProviderException(ProviderException.Code.UNAUTHORIZED,
+                        "No API key configured for provider: " + id);
                 }
+                return new ProviderConfig(id, true, apiKey, List.of(), 0, 0);
+            })
+            .toList();
 
-                List<ProviderConfig> providerConfigs = providerIds.stream()
-                    .map(id -> {
-                        String apiKey = credentialStore.retrieve(id);
-                        if (apiKey == null || apiKey.isBlank()) {
-                            throw new ProviderException(ProviderException.Code.UNAUTHORIZED,
-                                "No API key configured for provider: " + id);
-                        }
-                        return new ProviderConfig(id, true, apiKey, List.of(), 0, 0);
-                    })
-                    .toList();
+        // Register this scan as running BEFORE starting async work
+        CompletableFuture<Scan> future = new CompletableFuture<>();
+        runningScans.put(currentScan.id(), future);
 
+        // Start async execution
+        CompletableFuture.runAsync(() -> {
+            try {
                 List<CompletableFuture<ProviderTask.ProviderResult>> providerFutures = providerConfigs.stream()
                     .map(config -> CompletableFuture.supplyAsync(() -> {
                         ProviderClient client = providerRegistry.get(config.providerId());
@@ -160,7 +170,7 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                     null
                 ));
 
-                return finalScan;
+                future.complete(finalScan);
             } catch (Exception e) {
                 Scan failedScan = currentScan.withStatus(Scan.ScanStatus.FAILED);
                 scanRepo.save(failedScan);
@@ -174,14 +184,13 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                     Map.of("error", e.getMessage()),
                     null
                 ));
-                throw new RuntimeException(e);
+                future.completeExceptionally(e);
             } finally {
                 runningScans.remove(currentScan.id());
                 runningProviderTasks.remove(currentScan.id());
             }
         }, executor);
 
-        runningScans.put(future.join().id(), future);
         return future;
     }
 

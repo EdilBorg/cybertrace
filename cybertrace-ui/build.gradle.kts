@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":cybertrace-core"))
     implementation(project(":cybertrace-integration"))
     implementation(project(":cybertrace-persistence"))
+    implementation(project(":cybertrace-security"))
     implementation("com.formdev:flatlaf:${project.property("flatlafVersion")}")
     implementation("com.miglayout:miglayout-swing:${project.property("miglayoutVersion")}")
     implementation("org.apache.xmlgraphics:batik-transcoder:${project.property("batikVersion")}")

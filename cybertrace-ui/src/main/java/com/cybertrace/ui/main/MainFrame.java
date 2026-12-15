@@ -103,7 +103,7 @@ public class MainFrame extends JFrame {
         views.put("dashboard", dashboard);
 
         AnalyzeSiteView analyze = new AnalyzeSiteView();
-        analyze.bind(projectUC, assetUC, authUC, scanUC, findingUC, settingsUC);
+        analyze.bind(projectUC, assetUC, scanUC, findingUC, settingsUC);
         analyze.setNavigator(this::handleNavigation);
         views.put("analyze", analyze);
 

@@ -14,7 +14,9 @@ public record Scan(
     @NotNull List<String> providersRequested,
     @NotNull ScanTrigger trigger,
     @NotNull ScanScope scope,
-    @NotNull ScanProfile profile
+    @NotNull ScanProfile profile,
+    boolean authorizationAttested,
+    Long authorizationAttestedAt
 ) {
     public enum ScanStatus {
         PENDING, RUNNING, COMPLETED, PARTIAL, FAILED, QUOTA_EXCEEDED, CANCELLED, UNAUTHORIZED, OUT_OF_SCOPE;
@@ -34,15 +36,33 @@ public record Scan(
             List.copyOf(providers),
             trigger,
             scope,
-            profile
+            profile,
+            false,
+            null
+        );
+    }
+
+    public static Scan createWithAttestation(String assetId, List<String> providers, ScanTrigger trigger, ScanScope scope, ScanProfile profile) {
+        return new Scan(
+            UUID.randomUUID().toString(),
+            assetId,
+            ScanStatus.PENDING,
+            System.currentTimeMillis(),
+            null,
+            List.copyOf(providers),
+            trigger,
+            scope,
+            profile,
+            true,
+            System.currentTimeMillis()
         );
     }
 
     public Scan withStatus(ScanStatus status) {
-        return new Scan(id, assetId, status, startedAt, status.isTerminal() ? System.currentTimeMillis() : null, providersRequested, trigger, scope, profile);
+        return new Scan(id, assetId, status, startedAt, status.isTerminal() ? System.currentTimeMillis() : null, providersRequested, trigger, scope, profile, authorizationAttested, authorizationAttestedAt);
     }
 
     public Scan withCompletedAt(long completedAt) {
-        return new Scan(id, assetId, status, startedAt, completedAt, providersRequested, trigger, scope, profile);
+        return new Scan(id, assetId, status, startedAt, completedAt, providersRequested, trigger, scope, profile, authorizationAttested, authorizationAttestedAt);
     }
 }

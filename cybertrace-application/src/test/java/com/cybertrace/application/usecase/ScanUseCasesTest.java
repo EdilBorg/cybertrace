@@ -29,7 +29,11 @@ class ScanUseCasesTest {
     @Mock
     private AssetRepository assetRepo;
     @Mock
+    private ProjectRepository projectRepo;
+    @Mock
     private AuthorizationEnforcer authEnforcer;
+    @Mock
+    private TargetValidator targetValidator;
     @Mock
     private Asset asset;
     @Mock
@@ -39,7 +43,7 @@ class ScanUseCasesTest {
 
     @BeforeEach
     void setUp() {
-        scanUseCases = new ScanUseCases(orchestrator, scanRepo, assetRepo, authEnforcer);
+        scanUseCases = new ScanUseCases(orchestrator, scanRepo, assetRepo, projectRepo, authEnforcer, targetValidator);
     }
 
     @Test

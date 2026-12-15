@@ -48,7 +48,7 @@ class AuthorizationEnforcerImplTest {
         when(targetValidator.validate("https://example.com")).thenReturn(new com.cybertrace.core.service.TargetValidator.ValidationResult(true, null, null));
         when(scopeValidator.covers(any(), eq("https://example.com"))).thenReturn(true);
 
-        assertDoesNotThrow(() -> enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", false, ScanScope.defaultScope())));
+        assertDoesNotThrow(() -> enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", false, ScanScope.defaultScope(), true)));
     }
 
     @Test
@@ -58,7 +58,7 @@ class AuthorizationEnforcerImplTest {
         when(asset.value()).thenReturn("https://example.com");
 
         AuthorizationException exception = assertThrows(AuthorizationException.class, () ->
-            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", false, ScanScope.defaultScope()))
+            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", false, ScanScope.defaultScope(), true))
         );
         assertEquals(AuthorizationException.Code.NO_AUTHORIZATION, exception.code);
     }
@@ -71,7 +71,7 @@ class AuthorizationEnforcerImplTest {
         when(asset.value()).thenReturn("https://example.com");
 
         AuthorizationException exception = assertThrows(AuthorizationException.class, () ->
-            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", false, ScanScope.defaultScope()))
+            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", false, ScanScope.defaultScope(), true))
         );
         assertEquals(AuthorizationException.Code.AUTHORIZATION_EXPIRED, exception.code);
     }
@@ -85,7 +85,7 @@ class AuthorizationEnforcerImplTest {
         when(targetValidator.validate("http://example.com")).thenReturn(new com.cybertrace.core.service.TargetValidator.ValidationResult(false, "INSECURE_SCHEME", "Only HTTPS scheme is allowed"));
 
         AuthorizationException exception = assertThrows(AuthorizationException.class, () ->
-            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("http://example.com", false, ScanScope.defaultScope()))
+            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("http://example.com", false, ScanScope.defaultScope(), true))
         );
         assertEquals(AuthorizationException.Code.OUT_OF_SCOPE, exception.code);
     }
@@ -100,7 +100,7 @@ class AuthorizationEnforcerImplTest {
         when(scopeValidator.covers(any(), eq("https://example.com"))).thenReturn(false);
 
         AuthorizationException exception = assertThrows(AuthorizationException.class, () ->
-            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", false, ScanScope.defaultScope()))
+            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", false, ScanScope.defaultScope(), true))
         );
         assertEquals(AuthorizationException.Code.OUT_OF_SCOPE, exception.code);
     }
@@ -116,7 +116,7 @@ class AuthorizationEnforcerImplTest {
         when(scopeValidator.covers(any(), eq("https://example.com"))).thenReturn(true);
 
         AuthorizationException exception = assertThrows(AuthorizationException.class, () ->
-            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", true, ScanScope.defaultScope()))
+            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", true, ScanScope.defaultScope(), false))
         );
         assertEquals(AuthorizationException.Code.ACTIVE_SCAN_NOT_AUTHORIZED, exception.code);
     }
@@ -133,7 +133,7 @@ class AuthorizationEnforcerImplTest {
         when(scopeValidator.covers(any(), eq("https://example.com"))).thenReturn(true);
 
         AuthorizationException exception = assertThrows(AuthorizationException.class, () ->
-            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", true, ScanScope.defaultScope()))
+            enforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest("https://example.com", true, ScanScope.defaultScope(), false))
         );
         assertEquals(AuthorizationException.Code.ACTIVE_SCAN_NOT_CONFIRMED, exception.code);
     }

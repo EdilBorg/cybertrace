@@ -4,6 +4,7 @@ import com.cybertrace.application.usecase.*;
 import com.cybertrace.core.domain.*;
 import com.cybertrace.core.exception.ValidationException;
 import com.cybertrace.ui.component.*;
+import com.cybertrace.ui.main.MainFrame;
 import com.cybertrace.ui.theme.CTColors;
 import com.cybertrace.ui.theme.CTSpacing;
 import com.cybertrace.ui.theme.CTTypography;
@@ -48,6 +49,7 @@ public class SitesView extends JPanel implements Refreshable {
     private ScanUseCases scanUC;
     private FindingUseCases findingUC;
     private Consumer<String> navigator = section -> {};
+    private MainFrame mainFrame;
 
     public SitesView() {
         setLayout(new BorderLayout(0, CTSpacing.SPACE_4));
@@ -110,7 +112,17 @@ public class SitesView extends JPanel implements Refreshable {
         analyzeSelected.addActionListener(e -> {
             List<SiteRow> selected = selectedRows();
             if (selected.size() == 1) {
+                String url = selected.get(0).asset.value();
                 navigator.accept("analyze");
+                // Pass the URL to the AnalyzeSiteView after navigation
+                SwingUtilities.invokeLater(() -> {
+                    if (mainFrame != null) {
+                        AnalyzeSiteView analyzeView = (AnalyzeSiteView) mainFrame.getView("analyze");
+                        if (analyzeView != null) {
+                            analyzeView.setPrefilledUrl(url);
+                        }
+                    }
+                });
             }
         });
         exportSelected = new CTButton("Exportar", CTButton.Variant.GHOST);
@@ -171,6 +183,10 @@ public class SitesView extends JPanel implements Refreshable {
 
     public void setNavigator(Consumer<String> navigator) {
         this.navigator = navigator == null ? section -> {} : navigator;
+    }
+
+    public void setMainFrame(MainFrame mainFrame) {
+        this.mainFrame = mainFrame;
     }
 
     @Override
@@ -344,7 +360,19 @@ public class SitesView extends JPanel implements Refreshable {
         CTButton analyze = new CTButton("Analisar", CTButton.Variant.PRIMARY);
         analyze.setEnabled(!"Sem autorização".equals(row.authorization) && !"Expirada".equals(row.authorization));
         analyze.setToolTipText(analyze.isEnabled() ? null : "É necessária uma autorização válida para analisar.");
-        analyze.addActionListener(e -> { modal.dispose(); navigator.accept("analyze"); });
+        String url = row.asset.value();
+        analyze.addActionListener(e -> { 
+            modal.dispose(); 
+            navigator.accept("analyze"); 
+            SwingUtilities.invokeLater(() -> {
+                if (mainFrame != null) {
+                    AnalyzeSiteView analyzeView = (AnalyzeSiteView) mainFrame.getView("analyze");
+                    if (analyzeView != null) {
+                        analyzeView.setPrefilledUrl(url);
+                    }
+                }
+            });
+        });
         modal.addFooterAction(close);
         modal.addFooterAction(analyze);
         modal.setContent(body);
