@@ -34,12 +34,6 @@ public class CyberTraceApplication {
             try {
                 Module module = new Module();
 
-                // Set MainFrame reference in NavigationController
-                // This is a workaround for circular dependency
-                // In a proper DI setup, this would be handled by the DI container
-                module.navController.getClass().getDeclaredFields()[8].setAccessible(true); // mainFrame field
-                module.navController.getClass().getDeclaredFields()[8].set(module.navController, module.mainFrame);
-
                 // Show main frame
                 module.mainFrame.setVisible(true);
 

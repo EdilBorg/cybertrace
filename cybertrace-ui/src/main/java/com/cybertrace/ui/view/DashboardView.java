@@ -39,21 +39,28 @@ public class DashboardView extends JPanel {
         JPanel statsRow = new JPanel(new GridLayout(1, 7, CTSpacing.SPACE_4, 0));
         statsRow.setOpaque(false);
 
-        totalProjectsLabel = createStatCard("Websites", "0", CTColors.STATUS_INFO, "totalProjectsLabel");
-        totalAssetsLabel = createStatCard("Ativos", "0", CTColors.STATUS_SUCCESS, "totalAssetsLabel");
-        totalScansLabel = createStatCard("Scans", "0", CTColors.STATUS_WARNING, "totalScansLabel");
-        vulnCriticalLabel = createStatCard("Críticas", "0", CTColors.STATUS_CRITICAL, "vulnCriticalLabel");
-        vulnHighLabel = createStatCard("Altas", "0", CTColors.STATUS_HIGH, "vulnHighLabel");
-        vulnMediumLabel = createStatCard("Médias", "0", CTColors.STATUS_MEDIUM, "vulnMediumLabel");
-        vulnLowLabel = createStatCard("Baixas", "0", CTColors.STATUS_LOW, "vulnLowLabel");
+        StatCard projectsCard = createStatCard("Websites", "0", CTColors.STATUS_INFO);
+        totalProjectsLabel = projectsCard.valueLabel();
+        StatCard assetsCard = createStatCard("Ativos", "0", CTColors.STATUS_SUCCESS);
+        totalAssetsLabel = assetsCard.valueLabel();
+        StatCard scansCard = createStatCard("Scans", "0", CTColors.STATUS_WARNING);
+        totalScansLabel = scansCard.valueLabel();
+        StatCard criticalCard = createStatCard("Críticas", "0", CTColors.STATUS_CRITICAL);
+        vulnCriticalLabel = criticalCard.valueLabel();
+        StatCard highCard = createStatCard("Altas", "0", CTColors.STATUS_HIGH);
+        vulnHighLabel = highCard.valueLabel();
+        StatCard mediumCard = createStatCard("Médias", "0", CTColors.STATUS_MEDIUM);
+        vulnMediumLabel = mediumCard.valueLabel();
+        StatCard lowCard = createStatCard("Baixas", "0", CTColors.STATUS_LOW);
+        vulnLowLabel = lowCard.valueLabel();
 
-        statsRow.add(totalProjectsLabel);
-        statsRow.add(totalAssetsLabel);
-        statsRow.add(totalScansLabel);
-        statsRow.add(vulnCriticalLabel);
-        statsRow.add(vulnHighLabel);
-        statsRow.add(vulnMediumLabel);
-        statsRow.add(vulnLowLabel);
+        statsRow.add(projectsCard.panel());
+        statsRow.add(assetsCard.panel());
+        statsRow.add(scansCard.panel());
+        statsRow.add(criticalCard.panel());
+        statsRow.add(highCard.panel());
+        statsRow.add(mediumCard.panel());
+        statsRow.add(lowCard.panel());
 
         // Charts row
         JPanel chartsRow = new JPanel(new GridLayout(1, 2, CTSpacing.SPACE_4, 0));
@@ -87,9 +94,11 @@ public class DashboardView extends JPanel {
         add(scrollPane, BorderLayout.CENTER);
     }
 
-    private JLabel createStatCard(String label, String value, Color accent, String fieldName) {
+    private record StatCard(JPanel panel, JLabel valueLabel) {}
+
+    private StatCard createStatCard(String label, String value, Color accent) {
         CTCard card = new CTCard();
-        card.setLayout(new BorderLayout());
+        card.setContentLayout(new BorderLayout());
         card.setPreferredSize(new Dimension(150, 100));
 
         JLabel valueLabel = new JLabel(value);
@@ -127,15 +136,15 @@ public class DashboardView extends JPanel {
         top.add(accentDot, BorderLayout.WEST);
         top.add(new JLabel(), BorderLayout.CENTER);
 
-        card.add(top, BorderLayout.NORTH);
-        card.add(center, BorderLayout.CENTER);
+        card.getContentPanel().add(top, BorderLayout.NORTH);
+        card.getContentPanel().add(center, BorderLayout.CENTER);
 
-        return valueLabel;
+        return new StatCard(card, valueLabel);
     }
 
     private JPanel createVulnChartCard() {
         CTCard card = new CTCard("Vulnerabilidades por Severidade");
-        card.setLayout(new BoxLayout(card.getContentPanel(), BoxLayout.Y_AXIS));
+        card.setContentLayout(new BoxLayout(card.getContentPanel(), BoxLayout.Y_AXIS));
 
         // Placeholder for chart - in real implementation, use a chart library
         JLabel placeholder = new JLabel("Gráfico de barras horizontais", SwingConstants.CENTER);
@@ -150,7 +159,7 @@ public class DashboardView extends JPanel {
 
     private JPanel createActivityCard() {
         CTCard card = new CTCard("Atividade Recente");
-        card.setLayout(new BorderLayout());
+        card.setContentLayout(new BorderLayout());
 
         String[] columns = {"Hora", "Fornecedor", "Operação", "Status"};
         activityModel = new DefaultTableModel(columns, 0) {
@@ -177,7 +186,7 @@ public class DashboardView extends JPanel {
 
     private JPanel createProvidersRow() {
         CTCard card = new CTCard("Estado dos Fornecedores");
-        card.setLayout(new GridLayout(1, 3, CTSpacing.SPACE_4, 0));
+        card.setContentLayout(new GridLayout(1, 3, CTSpacing.SPACE_4, 0));
 
         // These would be populated from actual provider status
         card.addContent(createProviderCard("VulnRadar", "Conectado", "23/25 scans", true));
@@ -189,7 +198,7 @@ public class DashboardView extends JPanel {
 
     private JPanel createProviderCard(String name, String status, String detail, boolean connected) {
         CTCard card = new CTCard();
-        card.setLayout(new BoxLayout(card.getContentPanel(), BoxLayout.Y_AXIS));
+        card.setContentLayout(new BoxLayout(card.getContentPanel(), BoxLayout.Y_AXIS));
 
         JLabel nameLabel = new JLabel(name);
         nameLabel.setFont(com.cybertrace.ui.theme.CTTypography.headingMd());

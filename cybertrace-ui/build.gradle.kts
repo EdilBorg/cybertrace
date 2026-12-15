@@ -25,5 +25,4 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    systemProperty("java.awt.headless", "true")
 }

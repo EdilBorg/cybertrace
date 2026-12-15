@@ -217,7 +217,7 @@ public class SettingsView extends JPanel {
         panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4));
 
         CTCard defaultsCard = new CTCard("Perfil Padrão");
-        defaultsCard.setLayout(new BoxLayout(defaultsCard.getContentPanel(), BoxLayout.Y_AXIS));
+        defaultsCard.setContentLayout(new BoxLayout(defaultsCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         JComboBox<String> defaultProfile = new JComboBox<>(new String[]{"Rápido", "Padrão", "Profundo"});
         defaultProfile.setFont(com.cybertrace.ui.theme.CTTypography.body());
@@ -245,7 +245,7 @@ public class SettingsView extends JPanel {
         panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
 
         CTCard behaviorCard = new CTCard("Comportamento");
-        behaviorCard.setLayout(new BoxLayout(behaviorCard.getContentPanel(), BoxLayout.Y_AXIS));
+        behaviorCard.setContentLayout(new BoxLayout(behaviorCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         JCheckBox strictSsl = new JCheckBox("Validar SSL estrito");
         strictSsl.setSelected(true);
@@ -289,7 +289,7 @@ public class SettingsView extends JPanel {
         panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4));
 
         CTCard langCard = new CTCard("Idioma");
-        langCard.setLayout(new BoxLayout(langCard.getContentPanel(), BoxLayout.Y_AXIS));
+        langCard.setContentLayout(new BoxLayout(langCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         JComboBox<String> language = new JComboBox<>(new String[]{"Português (Portugal)", "Português (Brasil)", "English"});
         language.setFont(com.cybertrace.ui.theme.CTTypography.body());
@@ -306,7 +306,7 @@ public class SettingsView extends JPanel {
         panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
 
         CTCard themeCard = new CTCard("Tema");
-        themeCard.setLayout(new BoxLayout(themeCard.getContentPanel(), BoxLayout.Y_AXIS));
+        themeCard.setContentLayout(new BoxLayout(themeCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         JComboBox<String> theme = new JComboBox<>(new String[]{"Escuro (Padrão)", "Claro", "Sistema"});
         theme.setFont(com.cybertrace.ui.theme.CTTypography.body());
@@ -318,7 +318,7 @@ public class SettingsView extends JPanel {
         panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
 
         CTCard densityCard = new CTCard("Densidade");
-        densityCard.setLayout(new BoxLayout(densityCard.getContentPanel(), BoxLayout.Y_AXIS));
+        densityCard.setContentLayout(new BoxLayout(densityCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         JComboBox<String> density = new JComboBox<>(new String[]{"Compacta", "Confortável", "Espaçosa"});
         density.setFont(com.cybertrace.ui.theme.CTTypography.body());
@@ -335,7 +335,7 @@ public class SettingsView extends JPanel {
         panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
 
         CTCard sidebarCard = new CTCard("Sidebar");
-        sidebarCard.setLayout(new BoxLayout(sidebarCard.getContentPanel(), BoxLayout.Y_AXIS));
+        sidebarCard.setContentLayout(new BoxLayout(sidebarCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         JCheckBox sidebarExpanded = new JCheckBox("Iniciar expandida");
         sidebarExpanded.setSelected(true);
@@ -361,7 +361,7 @@ public class SettingsView extends JPanel {
         panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4));
 
         CTCard dataCard = new CTCard("Dados");
-        dataCard.setLayout(new BoxLayout(dataCard.getContentPanel(), BoxLayout.Y_AXIS));
+        dataCard.setContentLayout(new BoxLayout(dataCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         CTTextField dataDir = new CTTextField("Diretório de dados");
         dataDir.getTextField().setText(System.getProperty("user.home") + "/.cybertrace");
@@ -392,7 +392,7 @@ public class SettingsView extends JPanel {
         panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
 
         CTCard logsCard = new CTCard("Logs");
-        logsCard.setLayout(new BoxLayout(logsCard.getContentPanel(), BoxLayout.Y_AXIS));
+        logsCard.setContentLayout(new BoxLayout(logsCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         JComboBox<String> logLevel = new JComboBox<>(new String[]{"DEBUG", "INFO", "WARN", "ERROR"});
         logLevel.setFont(com.cybertrace.ui.theme.CTTypography.body());
@@ -441,7 +441,7 @@ public class SettingsView extends JPanel {
         panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
 
         CTCard resetCard = new CTCard("Redefinir");
-        resetCard.setLayout(new BoxLayout(resetCard.getContentPanel(), BoxLayout.Y_AXIS));
+        resetCard.setContentLayout(new BoxLayout(resetCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         JLabel resetWarning = new JLabel("⚠ Estas ações são irreversíveis");
         resetWarning.setFont(com.cybertrace.ui.theme.CTTypography.caption());
@@ -462,7 +462,7 @@ public class SettingsView extends JPanel {
         panel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
 
         CTCard aboutCard = new CTCard("Sobre");
-        aboutCard.setLayout(new BoxLayout(aboutCard.getContentPanel(), BoxLayout.Y_AXIS));
+        aboutCard.setContentLayout(new BoxLayout(aboutCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         JLabel version = new JLabel("CyberTrace v1.0.0-SNAPSHOT");
         version.setFont(com.cybertrace.ui.theme.CTTypography.body());

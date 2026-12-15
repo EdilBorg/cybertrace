@@ -39,7 +39,6 @@ tasks.shadowJar {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    systemProperty("java.awt.headless", "true")
 }
 
 tasks.named<JavaCompile>("compileJava") {

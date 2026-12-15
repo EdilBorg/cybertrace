@@ -60,7 +60,7 @@ public class AnalyzeSiteView extends JPanel {
 
         // Authorization status
         CTCard authCard = new CTCard("Autorização");
-        authCard.setLayout(new BoxLayout(authCard.getContentPanel(), BoxLayout.Y_AXIS));
+        authCard.setContentLayout(new BoxLayout(authCard.getContentPanel(), BoxLayout.Y_AXIS));
         authCard.addContent(new JLabel("⚠ Nenhuma autorização registada para este website"));
         authCard.addContent(Box.createVerticalStrut(8));
         CTButton manageAuthButton = new CTButton("Gerir Autorização", CTButton.Variant.SECONDARY);
@@ -70,19 +70,19 @@ public class AnalyzeSiteView extends JPanel {
 
         // Scope
         CTCard scopeCard = new CTCard("Scope da Análise");
-        scopeCard.setLayout(new BoxLayout(scopeCard.getContentPanel(), BoxLayout.Y_AXIS));
+        scopeCard.setContentLayout(new BoxLayout(scopeCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         JPanel pathsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         pathsPanel.setOpaque(false);
         CTTextField allowedPaths = new CTTextField("Paths permitidos (um por linha)");
         pathsPanel.add(new JLabel("Permitidos:"));
-        pathsPanel.add(pathsPanel);
+        pathsPanel.add(allowedPaths);
 
         JPanel excludedPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         excludedPanel.setOpaque(false);
         CTTextField excludedPaths = new CTTextField("Paths excluídos (regex)");
         excludedPanel.add(new JLabel("Excluídos:"));
-        excludedPanel.add(excludedPanel);
+        excludedPanel.add(excludedPaths);
 
         scopeCard.addContent(pathsPanel);
         scopeCard.addContent(Box.createVerticalStrut(8));
@@ -110,7 +110,7 @@ public class AnalyzeSiteView extends JPanel {
 
         // Providers
         CTCard providersCard = new CTCard("Fornecedores de Análise");
-        providersCard.setLayout(new BoxLayout(providersCard.getContentPanel(), BoxLayout.Y_AXIS));
+        providersCard.setContentLayout(new BoxLayout(providersCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         vulnRadarCheck = new JCheckBox("VulnRadar (Passive: headers, TLS, content, DNS, cookies, secrets, AI code, etc.)");
         vulnRadarCheck.setSelected(true);
@@ -136,7 +136,7 @@ public class AnalyzeSiteView extends JPanel {
 
         // Profile
         CTCard profileCard = new CTCard("Perfil de Análise");
-        profileCard.setLayout(new BoxLayout(profileCard.getContentPanel(), BoxLayout.Y_AXIS));
+        profileCard.setContentLayout(new BoxLayout(profileCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         profileCombo = new JComboBox<>(new String[]{"Rápido", "Padrão", "Profundo"});
         profileCombo.setFont(com.cybertrace.ui.theme.CTTypography.body());
@@ -200,7 +200,7 @@ public class AnalyzeSiteView extends JPanel {
         progressPanel.setVisible(false);
 
         CTCard progressCard = new CTCard("Progresso da Análise");
-        progressCard.setLayout(new BoxLayout(progressCard.getContentPanel(), BoxLayout.Y_AXIS));
+        progressCard.setContentLayout(new BoxLayout(progressCard.getContentPanel(), BoxLayout.Y_AXIS));
 
         vulnRadarProgress = new JProgressBar();
         vulnRadarProgress.setStringPainted(true);

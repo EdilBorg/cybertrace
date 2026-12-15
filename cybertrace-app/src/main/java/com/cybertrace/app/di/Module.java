@@ -139,19 +139,11 @@ public class Module {
         );
         this.settingsUC = new SettingsUseCases(providerRepo, credentialManager, providerRegistry);
 
-        // UI
-        this.navController = new NavigationController(
-            projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC, null
-        );
-
-        // MainFrame will be created after navController is set
+        // MainFrame creates and owns the single NavigationController instance.
         this.mainFrame = new MainFrame(
             projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC
         );
-
-        // Update navController with mainFrame reference
-        navController.getClass().getDeclaredFields()[0].setAccessible(true); // Hack to set mainFrame
-        // In real implementation, use proper setter or constructor injection
+        this.navController = mainFrame.getNavController();
     }
 
     private void registerConfiguredProviders() {
