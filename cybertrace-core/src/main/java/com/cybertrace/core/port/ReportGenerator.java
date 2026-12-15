@@ -6,6 +6,9 @@ import java.nio.file.Path;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 public interface ReportGenerator {
     ReportFormat format();
     CompletableFuture<ReportResult> generate(ReportScope scope, ReportOptions options);
@@ -20,7 +23,15 @@ public interface ReportGenerator {
         Set<com.cybertrace.core.domain.Finding.Severity> severities,
         Set<com.cybertrace.core.domain.Finding.FindingStatus> statuses,
         Set<String> providers
-    ) {}
+    ) {
+        public String toJson() {
+            try {
+                return JSON_MAPPER.writeValueAsString(this);
+            } catch (JsonProcessingException e) {
+                throw new IllegalStateException("Failed to serialize ReportScope to JSON", e);
+            }
+        }
+    }
 
     record ReportOptions(
         String title,
@@ -37,7 +48,15 @@ public interface ReportGenerator {
         boolean includePageNumbers,
         boolean includeHeaderFooter,
         String watermark
-    ) {}
+    ) {
+        public String toJson() {
+            try {
+                return JSON_MAPPER.writeValueAsString(this);
+            } catch (JsonProcessingException e) {
+                throw new IllegalStateException("Failed to serialize ReportOptions to JSON", e);
+            }
+        }
+    }
 
     record ReportResult(
         String reportId,
@@ -45,4 +64,6 @@ public interface ReportGenerator {
         long fileSize,
         java.time.Instant generatedAt
     ) {}
+
+    ObjectMapper JSON_MAPPER = new com.fasterxml.jackson.databind.ObjectMapper();
 }

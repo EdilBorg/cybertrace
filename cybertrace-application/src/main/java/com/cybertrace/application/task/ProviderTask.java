@@ -15,8 +15,9 @@ import com.cybertrace.integration.provider.ProviderRegistry;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.Callable;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
     private final Scan scan;
@@ -27,6 +28,7 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
     private final ScanResultRepository scanResultRepo;
     private final HistoryRepository historyRepo;
     private final LogSanitizer logSanitizer;
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     public ProviderTask(Scan scan, ProviderConfig config, ScanScope scope, ProviderClient client,
                         ScanRepository scanRepo, ScanResultRepository scanResultRepo,
@@ -56,7 +58,12 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
             // Poll for completion
             ProviderClient.ProviderScanStatus status;
             do {
-                Thread.sleep(2000); // Poll every 2 seconds
+                try {
+                    Thread.sleep(2000); // Poll every 2 seconds
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new ProviderException(ProviderException.Code.PROVIDER_ERROR, "Scan interrupted");
+                }
                 status = client.pollStatus(config, startResult.providerScanId()).join();
 
                 if (status.status() == ProviderClient.ScanStatus.FAILED) {
@@ -77,7 +84,7 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
 
             // Save scan result with findings
             scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.COMPLETED)
-                .withFindings(com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(result.findings()))
+                .withFindings(MAPPER.writeValueAsString(result.findings()))
                 .withDuration(result.duration().toMillis());
             scanResultRepo.save(scanResult);
 
@@ -93,11 +100,10 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
             return new ProviderResult(scanResult.id(), startResult.providerScanId(),
                 ProviderClient.ScanStatus.COMPLETED, result.findings(), null, result.duration());
 
+        } catch (ProviderException e) {
+            throw e;
         } catch (Exception e) {
             String errorMsg = e.getMessage();
-            if (e instanceof ProviderException) {
-                throw e;
-            }
             String sanitizedError = logSanitizer.sanitize(errorMsg);
             return new ProviderResult(scanResult.id(), null,
                 ProviderClient.ScanStatus.FAILED, List.of(), sanitizedError, Duration.ZERO);

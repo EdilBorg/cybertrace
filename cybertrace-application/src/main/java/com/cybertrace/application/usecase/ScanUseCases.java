@@ -38,7 +38,7 @@ public class ScanUseCases {
                         asset.value(), false, com.cybertrace.core.domain.ScanScope.defaultScope()
                     ));
                 } catch (com.cybertrace.core.exception.AuthorizationException e) {
-                    throw new AuthorizationException(e.getCode(), e.getMessage());
+                    throw new AuthorizationException(e.code, e.getMessage());
                 }
                 return orchestrator.startScan(assetId, providerIds, profile, trigger);
             })

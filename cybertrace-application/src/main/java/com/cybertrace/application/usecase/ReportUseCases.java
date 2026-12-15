@@ -16,6 +16,7 @@ import com.cybertrace.core.exception.ReportException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -84,7 +85,7 @@ public class ReportUseCases {
             .thenApply(result -> {
                 Report report = Report.create(
                     title, Report.ReportFormat.valueOf(format.name()), scope.toJson(), options.toJson(),
-                    result.filePath().toString(), result.fileSize(), result.generatedAt().toString(), "user"
+                    result.filePath().toString(), result.fileSize(), "user"
                 );
                 return reportRepo.save(report);
             });
