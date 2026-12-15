@@ -33,13 +33,25 @@ public class SettingsUseCases {
     }
 
     public void updateProviderConfig(String providerId, ProviderConfig config) {
-        if (config.apiKeyEncrypted() != null && !config.apiKeyEncrypted().isBlank()) {
+        if (config.apiKeyEncrypted() != null && !config.apiKeyEncrypted().isBlank() && !"[ENCRYPTED]".equals(config.apiKeyEncrypted())) {
             // Store the API key securely
             credentialStore.store(providerId, config.apiKeyEncrypted());
             // Create new config without the plaintext key
             config = config.withApiKeyEncrypted("[ENCRYPTED]");
         }
         providerRepo.save(config);
+
+        // Register provider if enabled and has API key
+        if (config.enabled()) {
+            String apiKey = credentialStore.retrieve(providerId);
+            if (apiKey != null && !apiKey.isBlank()) {
+                ProviderConfig configWithKey = config.withApiKeyEncrypted(apiKey);
+                ProviderClient client = providerRegistry.get(providerId);
+                if (client != null && !providerRegistry.isRegistered(providerId)) {
+                    providerRegistry.register(client);
+                }
+            }
+        }
     }
 
     public void deleteProviderConfig(String providerId) {
@@ -77,12 +89,26 @@ public class SettingsUseCases {
 
     public void enableProvider(String providerId) {
         providerRepo.findById(providerId)
-            .ifPresent(config -> providerRepo.save(config.withEnabled(true)));
+            .ifPresent(config -> {
+                String apiKey = credentialStore.retrieve(providerId);
+                if (apiKey != null && !apiKey.isBlank()) {
+                    ProviderClient client = providerRegistry.get(providerId);
+                    if (client != null && !providerRegistry.isRegistered(providerId)) {
+                        providerRegistry.register(client);
+                    }
+                }
+                providerRepo.save(config.withEnabled(true));
+            });
     }
 
     public void disableProvider(String providerId) {
         providerRepo.findById(providerId)
-            .ifPresent(config -> providerRepo.save(config.withEnabled(false)));
+            .ifPresent(config -> {
+                if (providerRegistry.isRegistered(providerId)) {
+                    providerRegistry.unregister(providerId);
+                }
+                providerRepo.save(config.withEnabled(false));
+            });
     }
 
     public record AppSettings(

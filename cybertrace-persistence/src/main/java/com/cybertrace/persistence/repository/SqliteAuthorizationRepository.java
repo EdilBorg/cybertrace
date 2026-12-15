@@ -18,13 +18,13 @@ public class SqliteAuthorizationRepository implements AuthorizationRepository {
     }
 
     private static final String INSERT = """
-        INSERT INTO authorizations (id, asset_id, authorized_by, auth_type, reference, evidence_path, scope_json,
-                                   confirmed_at, expires_at, active_scan_allowed, active_scan_confirmed_at, active_scan_confirmed_by)
+        INSERT INTO authorizations (asset_id, authorized_by, auth_type, reference, evidence_path, scope_json,
+                                   confirmed_at, expires_at, active_scan_allowed, active_scan_confirmed_at, active_scan_confirmed_by, id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
     private static final String UPDATE = """
-        UPDATE authorizations SET authorized_by = ?, auth_type = ?, reference = ?, evidence_path = ?,
+        UPDATE authorizations SET asset_id = ?, authorized_by = ?, auth_type = ?, reference = ?, evidence_path = ?,
                                   scope_json = ?, confirmed_at = ?, expires_at = ?, active_scan_allowed = ?,
                                   active_scan_confirmed_at = ?, active_scan_confirmed_by = ?
         WHERE id = ?
@@ -38,18 +38,28 @@ public class SqliteAuthorizationRepository implements AuthorizationRepository {
 
     @Override
     public Authorization save(Authorization auth) {
-        String sql = auth.id().isEmpty() ? INSERT : UPDATE;
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            if (auth.id().isEmpty()) {
-                setAuthParams(ps, auth, 1);
-                ps.setString(13, auth.id());
-            } else {
-                setAuthParams(ps, auth, 1);
-                ps.setString(11, auth.id());
+        try (Connection conn = dataSource.getConnection()) {
+            // Check if record exists
+            try (PreparedStatement checkPs = conn.prepareStatement("SELECT 1 FROM authorizations WHERE id = ?")) {
+                checkPs.setString(1, auth.id());
+                try (ResultSet rs = checkPs.executeQuery()) {
+                    if (rs.next()) {
+                        // Update existing
+                        try (PreparedStatement ps = conn.prepareStatement(UPDATE)) {
+                            setAuthParams(ps, auth, 1);
+                            ps.setString(12, auth.id());
+                            ps.executeUpdate();
+                        }
+                    } else {
+                        // Insert new
+                        try (PreparedStatement ps = conn.prepareStatement(INSERT)) {
+                            setAuthParams(ps, auth, 1);
+                            ps.setString(12, auth.id());
+                            ps.executeUpdate();
+                        }
+                    }
+                }
             }
-            ps.executeUpdate();
             return auth;
         } catch (SQLException e) {
             throw new PersistenceException(PersistenceException.Code.CONSTRAINT_VIOLATION, "Save authorization failed", e);

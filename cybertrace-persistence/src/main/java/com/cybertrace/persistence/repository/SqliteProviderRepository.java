@@ -33,30 +33,38 @@ public class SqliteProviderRepository implements ProviderRepository {
 
     @Override
     public ProviderConfig save(ProviderConfig config) {
-        String sql = config.providerId().isEmpty() ? INSERT : UPDATE;
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            if (config.providerId().isEmpty()) {
-                // INSERT doesn't make sense for provider configs since provider_id is fixed
-                // This is just for completeness
-                ps.setString(1, config.providerId());
-                ps.setInt(2, config.enabled() ? 1 : 0);
-                ps.setString(3, config.apiKeyEncrypted());
-                ps.setString(4, String.join(",", config.defaultScanners()));
-                ps.setInt(5, config.quotaLimit());
-                ps.setInt(6, config.quotaWindowSeconds());
-                ps.setLong(7, System.currentTimeMillis());
-            } else {
-                ps.setInt(1, config.enabled() ? 1 : 0);
-                ps.setString(2, config.apiKeyEncrypted());
-                ps.setString(3, String.join(",", config.defaultScanners()));
-                ps.setInt(4, config.quotaLimit());
-                ps.setInt(5, config.quotaWindowSeconds());
-                ps.setLong(6, System.currentTimeMillis());
-                ps.setString(7, config.providerId());
+        try (Connection conn = dataSource.getConnection()) {
+            // Check if record exists
+            try (PreparedStatement checkPs = conn.prepareStatement("SELECT 1 FROM provider_configs WHERE provider_id = ?")) {
+                checkPs.setString(1, config.providerId());
+                try (ResultSet rs = checkPs.executeQuery()) {
+                    if (rs.next()) {
+                        // Update existing
+                        try (PreparedStatement ps = conn.prepareStatement(UPDATE)) {
+                            ps.setInt(1, config.enabled() ? 1 : 0);
+                            ps.setString(2, config.apiKeyEncrypted());
+                            ps.setString(3, String.join(",", config.defaultScanners()));
+                            ps.setInt(4, config.quotaLimit());
+                            ps.setInt(5, config.quotaWindowSeconds());
+                            ps.setLong(6, System.currentTimeMillis());
+                            ps.setString(7, config.providerId());
+                            ps.executeUpdate();
+                        }
+                    } else {
+                        // Insert new
+                        try (PreparedStatement ps = conn.prepareStatement(INSERT)) {
+                            ps.setString(1, config.providerId());
+                            ps.setInt(2, config.enabled() ? 1 : 0);
+                            ps.setString(3, config.apiKeyEncrypted());
+                            ps.setString(4, String.join(",", config.defaultScanners()));
+                            ps.setInt(5, config.quotaLimit());
+                            ps.setInt(6, config.quotaWindowSeconds());
+                            ps.setLong(7, System.currentTimeMillis());
+                            ps.executeUpdate();
+                        }
+                    }
+                }
             }
-            ps.executeUpdate();
             return config;
         } catch (SQLException e) {
             throw new PersistenceException(PersistenceException.Code.CONSTRAINT_VIOLATION, "Save provider config failed", e);

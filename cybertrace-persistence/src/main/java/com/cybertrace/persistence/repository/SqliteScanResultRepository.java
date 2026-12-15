@@ -33,18 +33,28 @@ public class SqliteScanResultRepository implements ScanResultRepository {
 
     @Override
     public ScanResult save(ScanResult result) {
-        String sql = result.id().isEmpty() ? INSERT : UPDATE;
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            if (result.id().isEmpty()) {
-                setResultParams(ps, result, 1);
-                ps.setString(11, result.id());
-            } else {
-                setResultParams(ps, result, 1);
-                ps.setString(11, result.id());
+        try (Connection conn = dataSource.getConnection()) {
+            // Check if record exists
+            try (PreparedStatement checkPs = conn.prepareStatement("SELECT 1 FROM scan_results WHERE id = ?")) {
+                checkPs.setString(1, result.id());
+                try (ResultSet rs = checkPs.executeQuery()) {
+                    if (rs.next()) {
+                        // Update existing
+                        try (PreparedStatement ps = conn.prepareStatement(UPDATE)) {
+                            setResultParams(ps, result, 1);
+                            ps.setString(11, result.id());
+                            ps.executeUpdate();
+                        }
+                    } else {
+                        // Insert new
+                        try (PreparedStatement ps = conn.prepareStatement(INSERT)) {
+                            setResultParams(ps, result, 1);
+                            ps.setString(11, result.id());
+                            ps.executeUpdate();
+                        }
+                    }
+                }
             }
-            ps.executeUpdate();
             return result;
         } catch (SQLException e) {
             throw new PersistenceException(PersistenceException.Code.CONSTRAINT_VIOLATION, "Save scan result failed", e);

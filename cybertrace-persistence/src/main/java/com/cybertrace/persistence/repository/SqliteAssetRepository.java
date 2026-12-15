@@ -35,24 +35,34 @@ public class SqliteAssetRepository implements AssetRepository {
 
     @Override
     public Asset save(Asset asset) {
-        String sql = asset.id().isEmpty() ? INSERT : UPDATE;
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            if (asset.id().isEmpty()) {
-                ps.setString(1, asset.id());
-                ps.setString(2, asset.projectId());
-                ps.setString(3, asset.type().name());
-                ps.setString(4, asset.value());
-                ps.setString(5, asset.displayName());
-                ps.setLong(6, asset.createdAt());
-                ps.setLong(7, asset.updatedAt());
-            } else {
-                ps.setString(1, asset.displayName());
-                ps.setLong(2, asset.updatedAt());
-                ps.setString(3, asset.id());
+        try (Connection conn = dataSource.getConnection()) {
+            // Check if record exists
+            try (PreparedStatement checkPs = conn.prepareStatement("SELECT 1 FROM assets WHERE id = ?")) {
+                checkPs.setString(1, asset.id());
+                try (ResultSet rs = checkPs.executeQuery()) {
+                    if (rs.next()) {
+                        // Update existing
+                        try (PreparedStatement ps = conn.prepareStatement(UPDATE)) {
+                            ps.setString(1, asset.displayName());
+                            ps.setLong(2, asset.updatedAt());
+                            ps.setString(3, asset.id());
+                            ps.executeUpdate();
+                        }
+                    } else {
+                        // Insert new
+                        try (PreparedStatement ps = conn.prepareStatement(INSERT)) {
+                            ps.setString(1, asset.id());
+                            ps.setString(2, asset.projectId());
+                            ps.setString(3, asset.type().name());
+                            ps.setString(4, asset.value());
+                            ps.setString(5, asset.displayName());
+                            ps.setLong(6, asset.createdAt());
+                            ps.setLong(7, asset.updatedAt());
+                            ps.executeUpdate();
+                        }
+                    }
+                }
             }
-            ps.executeUpdate();
             return asset;
         } catch (SQLException e) {
             throw new PersistenceException(PersistenceException.Code.CONSTRAINT_VIOLATION, "Save asset failed", e);

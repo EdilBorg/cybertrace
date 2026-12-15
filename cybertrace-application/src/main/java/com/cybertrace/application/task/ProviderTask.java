@@ -74,9 +74,22 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
                 } else if (status.status() == ProviderClient.ScanStatus.QUOTA_EXCEEDED) {
                     scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.QUOTA_EXCEEDED);
                     scanResultRepo.save(scanResult);
-                    return new ProviderResult(scanResult.id(), startResult.providerScanId(),
-                        ProviderClient.ScanStatus.QUOTA_EXCEEDED, List.of(),
-                        "Quota exceeded", Duration.ZERO);
+            String requestBody;
+            try {
+                requestBody = String.format("{\"url\":\"%s\",\"scanners\":%s}", assetUrl, MAPPER.writeValueAsString(config.defaultScanners()));
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                requestBody = String.format("{\"url\":\"%s\"}", assetUrl);
+            }
+            String sanitizedRequest = logSanitizer.sanitize(requestBody);
+            String sanitizedError = logSanitizer.sanitize("Quota exceeded");
+            HistoryEntry history = HistoryEntry.create(
+                scan.id(), config.providerId(), "POST", "/api/v3/scan",
+                429, 0, sanitizedRequest, "", sanitizedError
+            );
+            historyRepo.save(history);
+            return new ProviderResult(scanResult.id(), startResult.providerScanId(),
+                ProviderClient.ScanStatus.QUOTA_EXCEEDED, List.of(),
+                "Quota exceeded", Duration.ZERO);
                 } else if (status.status() == ProviderClient.ScanStatus.CANCELLED) {
                     throw new ProviderException(ProviderException.Code.PROVIDER_ERROR, "Scan cancelled");
                 }
@@ -89,8 +102,9 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
                 .withDuration(result.duration().toMillis());
             scanResultRepo.save(scanResult);
 
-            String sanitizedRequest = logSanitizer.sanitize("POST /api/v3/scan with target URL");
-            String sanitizedResponse = logSanitizer.sanitize("Scan completed with " + result.findings().size() + " findings");
+            String requestBody = String.format("{\"url\":\"%s\",\"scanners\":%s}", assetUrl, MAPPER.writeValueAsString(config.defaultScanners()));
+            String sanitizedRequest = logSanitizer.sanitize(requestBody);
+            String sanitizedResponse = logSanitizer.sanitize("Scan completed with " + result.findings().size() + " findings in " + result.duration().toMillis() + "ms");
             HistoryEntry history = HistoryEntry.create(
                 scan.id(), config.providerId(), "POST", "/api/v3/scan",
                 200, result.duration().toMillis(), sanitizedRequest, sanitizedResponse, null
@@ -101,10 +115,36 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
                 ProviderClient.ScanStatus.COMPLETED, result.findings(), null, result.duration());
 
         } catch (ProviderException e) {
+            String errorMsg = e.getMessage();
+            String sanitizedError = logSanitizer.sanitize(errorMsg);
+            String requestBody;
+            try {
+                requestBody = String.format("{\"url\":\"%s\",\"scanners\":%s}", assetUrl, MAPPER.writeValueAsString(config.defaultScanners()));
+            } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+                requestBody = String.format("{\"url\":\"%s\"}", assetUrl);
+            }
+            String sanitizedRequest = logSanitizer.sanitize(requestBody);
+            HistoryEntry history = HistoryEntry.create(
+                scan.id(), config.providerId(), "POST", "/api/v3/scan",
+                500, 0, sanitizedRequest, "", sanitizedError
+            );
+            historyRepo.save(history);
             throw e;
         } catch (Exception e) {
             String errorMsg = e.getMessage();
             String sanitizedError = logSanitizer.sanitize(errorMsg);
+            String requestBody;
+            try {
+                requestBody = String.format("{\"url\":\"%s\",\"scanners\":%s}", assetUrl, MAPPER.writeValueAsString(config.defaultScanners()));
+            } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+                requestBody = String.format("{\"url\":\"%s\"}", assetUrl);
+            }
+            String sanitizedRequest = logSanitizer.sanitize(requestBody);
+            HistoryEntry history = HistoryEntry.create(
+                scan.id(), config.providerId(), "POST", "/api/v3/scan",
+                500, 0, sanitizedRequest, "", sanitizedError
+            );
+            historyRepo.save(history);
             return new ProviderResult(scanResult.id(), null,
                 ProviderClient.ScanStatus.FAILED, List.of(), sanitizedError, Duration.ZERO);
         }

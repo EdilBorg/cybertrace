@@ -41,20 +41,30 @@ public class SqliteFindingRepository implements FindingRepository {
 
     @Override
     public Finding save(Finding finding) {
-        String sql = finding.id().isEmpty() ? INSERT : UPDATE;
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            if (finding.id().isEmpty()) {
-                setFindingParams(ps, finding, 1);
-                ps.setString(15, finding.id());
-            } else {
-                ps.setString(1, finding.status().name());
-                ps.setLong(2, finding.lastSeen());
-                ps.setString(3, finding.correlatedFindingId());
-                ps.setString(4, finding.id());
+        try (Connection conn = dataSource.getConnection()) {
+            // Check if record exists
+            try (PreparedStatement checkPs = conn.prepareStatement("SELECT 1 FROM findings WHERE id = ?")) {
+                checkPs.setString(1, finding.id());
+                try (ResultSet rs = checkPs.executeQuery()) {
+                    if (rs.next()) {
+                        // Update existing
+                        try (PreparedStatement ps = conn.prepareStatement(UPDATE)) {
+                            ps.setString(1, finding.status().name());
+                            ps.setLong(2, finding.lastSeen());
+                            ps.setString(3, finding.correlatedFindingId());
+                            ps.setString(4, finding.id());
+                            ps.executeUpdate();
+                        }
+                    } else {
+                        // Insert new
+                        try (PreparedStatement ps = conn.prepareStatement(INSERT)) {
+                            setFindingParams(ps, finding, 1);
+                            ps.setString(15, finding.id());
+                            ps.executeUpdate();
+                        }
+                    }
+                }
             }
-            ps.executeUpdate();
             return finding;
         } catch (SQLException e) {
             throw new PersistenceException(PersistenceException.Code.CONSTRAINT_VIOLATION, "Save finding failed", e);

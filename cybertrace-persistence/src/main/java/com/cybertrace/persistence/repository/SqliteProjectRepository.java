@@ -31,21 +31,31 @@ public class SqliteProjectRepository implements ProjectRepository {
 
     @Override
     public Project save(Project project) {
-        String sql = project.id().isEmpty() ? INSERT : UPDATE;
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            if (project.id().isEmpty()) {
-                ps.setString(1, project.id());
-                ps.setString(2, project.name());
-                ps.setLong(3, project.createdAt());
-                ps.setLong(4, project.updatedAt());
-            } else {
-                ps.setString(1, project.name());
-                ps.setLong(2, project.updatedAt());
-                ps.setString(3, project.id());
+        try (Connection conn = dataSource.getConnection()) {
+            // Check if record exists
+            try (PreparedStatement checkPs = conn.prepareStatement("SELECT 1 FROM projects WHERE id = ?")) {
+                checkPs.setString(1, project.id());
+                try (ResultSet rs = checkPs.executeQuery()) {
+                    if (rs.next()) {
+                        // Update existing
+                        try (PreparedStatement ps = conn.prepareStatement(UPDATE)) {
+                            ps.setString(1, project.name());
+                            ps.setLong(2, project.updatedAt());
+                            ps.setString(3, project.id());
+                            ps.executeUpdate();
+                        }
+                    } else {
+                        // Insert new
+                        try (PreparedStatement ps = conn.prepareStatement(INSERT)) {
+                            ps.setString(1, project.id());
+                            ps.setString(2, project.name());
+                            ps.setLong(3, project.createdAt());
+                            ps.setLong(4, project.updatedAt());
+                            ps.executeUpdate();
+                        }
+                    }
+                }
             }
-            ps.executeUpdate();
             return project;
         } catch (SQLException e) {
             throw new PersistenceException(PersistenceException.Code.CONSTRAINT_VIOLATION, "Save project failed", e);

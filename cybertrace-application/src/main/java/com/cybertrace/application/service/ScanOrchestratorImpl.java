@@ -11,6 +11,7 @@ import com.cybertrace.core.port.ScanResultRepository;
 import com.cybertrace.core.port.FindingRepository;
 import com.cybertrace.core.port.HistoryRepository;
 import com.cybertrace.core.port.AssetRepository;
+import com.cybertrace.core.port.CredentialStore;
 import com.cybertrace.core.service.FindingCorrelator;
 import com.cybertrace.core.port.EventPublisher;
 import com.cybertrace.integration.provider.ProviderClient;
@@ -44,6 +45,7 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
     private final HistoryRepository historyRepo;
     private final FindingCorrelator correlator;
     private final EventPublisher auditLogger;
+    private final CredentialStore credentialStore;
     private final LogSanitizer logSanitizer;
     private final ExecutorService executor;
 
@@ -55,7 +57,7 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                                 ProviderRegistry providerRegistry, ScanResultRepository scanResultRepo,
                                 FindingRepository findingRepo, HistoryRepository historyRepo,
                                 FindingCorrelator correlator, EventPublisher auditLogger,
-                                ExecutorService executor) {
+                                CredentialStore credentialStore, ExecutorService executor) {
         this.authEnforcer = authEnforcer;
         this.scanRepo = scanRepo;
         this.assetRepo = assetRepo;
@@ -65,6 +67,7 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
         this.historyRepo = historyRepo;
         this.correlator = correlator;
         this.auditLogger = auditLogger;
+        this.credentialStore = credentialStore;
         this.executor = executor;
         this.logSanitizer = new com.cybertrace.security.LogSanitizerImpl();
     }
@@ -93,7 +96,14 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                 }
 
                 List<ProviderConfig> providerConfigs = providerIds.stream()
-                    .map(id -> new ProviderConfig(id, true, null, List.of(), 0, 0))
+                    .map(id -> {
+                        String apiKey = credentialStore.retrieve(id);
+                        if (apiKey == null || apiKey.isBlank()) {
+                            throw new ProviderException(ProviderException.Code.UNAUTHORIZED,
+                                "No API key configured for provider: " + id);
+                        }
+                        return new ProviderConfig(id, true, apiKey, List.of(), 0, 0);
+                    })
                     .toList();
 
                 List<CompletableFuture<ProviderTask.ProviderResult>> providerFutures = providerConfigs.stream()
@@ -203,7 +213,11 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
         List<com.cybertrace.core.domain.Finding> allFindings = scanResults.stream()
             .flatMap(sr -> findingRepo.findByScanResultId(sr.id()).stream())
             .toList();
-        correlator.correlate(allFindings);
+        Map<String, String> correlations = correlator.correlate(allFindings);
+        for (Map.Entry<String, String> entry : correlations.entrySet()) {
+            findingRepo.findById(entry.getKey())
+                .ifPresent(f -> findingRepo.save(f.withCorrelation(entry.getValue())));
+        }
     }
 
     private Scan.ScanStatus determineFinalStatus(List<ProviderTask.ProviderResult> results) {
@@ -247,10 +261,13 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                     ProviderClient client = providerRegistry.get(sr.provider());
                     if (client != null) {
                         try {
-                            ProviderConfig config = new ProviderConfig(
-                                sr.provider(), true, null, List.of(), 0, 0
-                            );
-                            client.cancelScan(config, sr.providerScanId());
+                            String apiKey = credentialStore.retrieve(sr.provider());
+                            if (apiKey != null && !apiKey.isBlank()) {
+                                ProviderConfig config = new ProviderConfig(
+                                    sr.provider(), true, apiKey, List.of(), 0, 0
+                                );
+                                client.cancelScan(config, sr.providerScanId());
+                            }
                         } catch (Exception ignored) {
                         }
                     }

@@ -35,28 +35,38 @@ public class SqliteScanRepository implements ScanRepository {
 
     @Override
     public Scan save(Scan scan) {
-        String sql = scan.id().isEmpty() ? INSERT : UPDATE;
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            if (scan.id().isEmpty()) {
-                ps.setString(1, scan.id());
-                ps.setString(2, scan.assetId());
-                ps.setString(3, scan.status().name());
-                ps.setLong(4, scan.startedAt());
-                if (scan.completedAt() != null) ps.setLong(5, scan.completedAt()); else ps.setNull(5, Types.BIGINT);
-                ps.setString(6, String.join(",", scan.providersRequested()));
-                ps.setString(7, scan.trigger().name());
-                ps.setString(8, scan.scope().toJson());
-                ps.setString(9, scan.profile().name());
-            } else {
-                ps.setString(1, scan.status().name());
-                if (scan.completedAt() != null) ps.setLong(2, scan.completedAt()); else ps.setNull(2, Types.BIGINT);
-                ps.setString(3, scan.scope().toJson());
-                ps.setString(4, scan.profile().name());
-                ps.setString(5, scan.id());
+        try (Connection conn = dataSource.getConnection()) {
+            // Check if record exists
+            try (PreparedStatement checkPs = conn.prepareStatement("SELECT 1 FROM scans WHERE id = ?")) {
+                checkPs.setString(1, scan.id());
+                try (ResultSet rs = checkPs.executeQuery()) {
+                    if (rs.next()) {
+                        // Update existing
+                        try (PreparedStatement ps = conn.prepareStatement(UPDATE)) {
+                            ps.setString(1, scan.status().name());
+                            if (scan.completedAt() != null) ps.setLong(2, scan.completedAt()); else ps.setNull(2, Types.BIGINT);
+                            ps.setString(3, scan.scope().toJson());
+                            ps.setString(4, scan.profile().name());
+                            ps.setString(5, scan.id());
+                            ps.executeUpdate();
+                        }
+                    } else {
+                        // Insert new
+                        try (PreparedStatement ps = conn.prepareStatement(INSERT)) {
+                            ps.setString(1, scan.id());
+                            ps.setString(2, scan.assetId());
+                            ps.setString(3, scan.status().name());
+                            ps.setLong(4, scan.startedAt());
+                            if (scan.completedAt() != null) ps.setLong(5, scan.completedAt()); else ps.setNull(5, Types.BIGINT);
+                            ps.setString(6, String.join(",", scan.providersRequested()));
+                            ps.setString(7, scan.trigger().name());
+                            ps.setString(8, scan.scope().toJson());
+                            ps.setString(9, scan.profile().name());
+                            ps.executeUpdate();
+                        }
+                    }
+                }
             }
-            ps.executeUpdate();
             return scan;
         } catch (SQLException e) {
             throw new PersistenceException(PersistenceException.Code.CONSTRAINT_VIOLATION, "Save scan failed", e);

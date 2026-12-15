@@ -110,9 +110,9 @@ public class Module {
 
         // Note: Provider clients are conditionally registered based on DEC-016, DEC-017
         // They will be registered when user configures API keys
-        this.vulnRadarClient = null; // new VulnRadarClient(); // DEC-016
-        this.shodanClient = new ShodanClient(); // DEC-006
-        this.guardrClient = null; // new GuardrClient(); // DEC-017
+        this.vulnRadarClient = new VulnRadarClient();
+        this.shodanClient = new ShodanClient();
+        this.guardrClient = new GuardrClient();
 
         // Register configured providers
         registerConfiguredProviders();
@@ -121,7 +121,7 @@ public class Module {
     this.executor = Executors.newCachedThreadPool();
     this.scanOrchestrator = new ScanOrchestratorImpl(
         authEnforcer, scanRepo, assetRepo, providerRegistry, scanResultRepo,
-        findingRepo, historyRepo, correlator, auditLogger, executor
+        findingRepo, historyRepo, correlator, auditLogger, credentialManager, executor
     );
 
         // Use Cases
@@ -151,11 +151,14 @@ public class Module {
         for (ProviderConfig config : providerRepo.findEnabled()) {
             String apiKey = credentialManager.retrieve(config.providerId());
             if (apiKey != null && !apiKey.isBlank()) {
-                ProviderConfig configWithKey = config.withApiKeyEncrypted(apiKey);
-                switch (config.providerId()) {
-                    case "vulnradar" -> providerRegistry.register(vulnRadarClient);
-                    case "shodan" -> providerRegistry.register(shodanClient);
-                    case "guardr" -> providerRegistry.register(guardrClient);
+                com.cybertrace.integration.provider.ProviderClient client = switch (config.providerId()) {
+                    case "vulnradar" -> vulnRadarClient;
+                    case "shodan" -> shodanClient;
+                    case "guardr" -> guardrClient;
+                    default -> null;
+                };
+                if (client != null && !providerRegistry.isRegistered(config.providerId())) {
+                    providerRegistry.register(client);
                 }
             }
         }

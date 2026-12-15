@@ -47,7 +47,7 @@ class ScanOrchestratorImplTest {
     @Mock
     private EventPublisher auditLogger;
     @Mock
-    private LogSanitizer logSanitizer;
+    private CredentialStore credentialStore;
     @Mock
     private ProviderClient providerClient1;
     @Mock
@@ -63,7 +63,7 @@ class ScanOrchestratorImplTest {
         executor = Executors.newCachedThreadPool();
         orchestrator = new ScanOrchestratorImpl(
             authEnforcer, scanRepo, assetRepo, providerRegistry, scanResultRepo,
-            findingRepo, historyRepo, correlator, auditLogger, executor
+            findingRepo, historyRepo, correlator, auditLogger, credentialStore, executor
         );
     }
 
@@ -80,6 +80,7 @@ class ScanOrchestratorImplTest {
         when(assetRepo.findById(assetId)).thenReturn(Optional.of(asset));
         when(asset.value()).thenReturn(assetUrl);
         when(providerRegistry.get("vulnradar")).thenReturn(providerClient1);
+        when(credentialStore.retrieve("vulnradar")).thenReturn("test-api-key");
 
         when(scanRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(scanResultRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
