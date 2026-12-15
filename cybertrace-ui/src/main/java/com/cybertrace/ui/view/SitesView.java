@@ -14,11 +14,12 @@ import java.awt.event.ActionListener;
 public class SitesView extends JPanel {
     private final JTable sitesTable;
     private final DefaultTableModel tableModel;
-    private final JTextField searchField;
+    private final CTTextField searchField;
     private final JComboBox<String> authFilter;
     private final CTButton addButton;
     private final CTButton analyzeButton;
     private final CTButton deleteButton;
+    private final JLabel selectionLabel;
 
     public SitesView() {
         setLayout(new BorderLayout());
@@ -45,7 +46,9 @@ public class SitesView extends JPanel {
         authFilter.addActionListener(e -> filterTable());
         leftToolbar.add(authFilter);
 
-        toolbar.add(leftToolbar, BorderLayout.WEST);
+        JPanel toolbarPanel = new JPanel(new BorderLayout());
+        toolbarPanel.setOpaque(false);
+        toolbarPanel.add(leftToolbar, BorderLayout.WEST);
 
         // Right toolbar - actions
         JPanel rightToolbar = new JPanel(new FlowLayout(FlowLayout.RIGHT, CTSpacing.SPACE_2, 0));
@@ -61,7 +64,7 @@ public class SitesView extends JPanel {
 
         // Table
         String[] columns = {"", "Domínio", "URL Principal", "Última Análise", "Autorização", "Scans", "Vulns", "Ações"};
-        tableModel = new DefaultTableModel(columns, 0) {
+        this.tableModel = new DefaultTableModel(columns, 0) {
             @Override public Class<?> getColumnClass(int column) {
                 return column == 0 ? Boolean.class : String.class;
             }
@@ -77,7 +80,6 @@ public class SitesView extends JPanel {
         table.getColumnModel().getColumn(2).setCellRenderer(new CTTable.MonoCellRenderer());
         table.getColumnModel().getColumn(3).setPreferredWidth(150);
         table.getColumnModel().getColumn(4).setPreferredWidth(120);
-        table.getColumnModel().getColumn(4).setCellRenderer(new CTTable.BadgeCellRenderer());
         table.getColumnModel().getColumn(5).setPreferredWidth(60);
         table.getColumnModel().getColumn(6).setPreferredWidth(60);
         table.getColumnModel().getColumn(7).setPreferredWidth(100);
@@ -88,7 +90,21 @@ public class SitesView extends JPanel {
             tableModel.addRow(new Object[]{false, "Nenhum website registado", "", "", "", "", "", ""});
         }
 
-        JScrollPane scrollPane = new JScrollPane(table);
+        sitesTable = table;
+
+        // Row click -> detail
+        sitesTable.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    int row = sitesTable.rowAtPoint(e.getPoint());
+                    if (row >= 0) {
+                        showDetail(row);
+                    }
+                }
+            }
+        });
+
+        JScrollPane scrollPane = new JScrollPane(sitesTable);
         scrollPane.setBorder(null);
         scrollPane.getViewport().setBackground(com.cybertrace.ui.theme.CTColors.BG_PRIMARY);
         scrollPane.setBorder(null);
@@ -105,7 +121,7 @@ public class SitesView extends JPanel {
         ));
         bulkBar.setVisible(false);
 
-        JLabel selectionLabel = new JLabel("0 selecionados");
+        this.selectionLabel = new JLabel("0 selecionados");
         selectionLabel.setFont(com.cybertrace.ui.theme.CTTypography.body());
         selectionLabel.setForeground(com.cybertrace.ui.theme.CTColors.TEXT_SECONDARY);
 
@@ -144,6 +160,10 @@ public class SitesView extends JPanel {
 
     private void showAddSiteDialog() {
         // Show dialog to add new site
+    }
+
+    private void showDetail(int row) {
+        // Show detail dialog
     }
 
     private void bulkAnalyze() {

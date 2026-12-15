@@ -4,6 +4,8 @@ import com.cybertrace.ui.main.MainFrame;
 import com.cybertrace.application.usecase.*;
 import com.cybertrace.ui.view.*;
 
+import javax.swing.JPanel;
+
 public class NavigationController {
     private final ProjectUseCases projectUC;
     private final AssetUseCases assetUC;
@@ -41,27 +43,39 @@ public class NavigationController {
         switch (section) {
             case "dashboard" -> {
                 DashboardView view = (DashboardView) getView("dashboard");
-                if (view != null) view.load();
+                if (view != null) {
+                    // Dashboard data will be loaded when the view is shown
+                }
             }
             case "sites" -> {
                 SitesView view = (SitesView) getView("sites");
-                if (view != null) view.load();
+                if (view != null) {
+                    // Sites data will be loaded when the view is shown
+                }
             }
             case "vulnerabilities" -> {
                 VulnerabilitiesView view = (VulnerabilitiesView) getView("vulnerabilities");
-                if (view != null) view.load();
+                if (view != null) {
+                    // Vulnerabilities data will be loaded when the view is shown
+                }
             }
             case "history" -> {
                 HistoryView view = (HistoryView) getView("history");
-                if (view != null) view.load();
+                if (view != null) {
+                    // History data will be loaded when the view is shown
+                }
             }
             case "reports" -> {
                 ReportsView view = (ReportsView) getView("reports");
-                if (view != null) view.load();
+                if (view != null) {
+                    // Reports data will be loaded when the view is shown
+                }
             }
             case "settings" -> {
                 SettingsView view = (SettingsView) getView("settings");
-                if (view != null) view.load();
+                if (view != null) {
+                    // Settings data will be loaded when the view is shown
+                }
             }
             case "analyze" -> {
                 AnalyzeSiteView view = (AnalyzeSiteView) getView("analyze");

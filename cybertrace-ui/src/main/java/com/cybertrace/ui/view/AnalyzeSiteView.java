@@ -23,6 +23,7 @@ public class AnalyzeSiteView extends JPanel {
     private final JProgressBar shodanProgress;
     private final JProgressBar guardrProgress;
     private final JPanel resultsPanel;
+    private final JPanel formPanel;
 
     public AnalyzeSiteView() {
         setLayout(new BorderLayout());
@@ -30,7 +31,7 @@ public class AnalyzeSiteView extends JPanel {
         setBorder(javax.swing.BorderFactory.createEmptyBorder(CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6));
 
         // Form panel
-        JPanel formPanel = new JPanel();
+        formPanel = new JPanel();
         formPanel.setLayout(new BoxLayout(formPanel, BoxLayout.Y_AXIS));
         formPanel.setOpaque(false);
         formPanel.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 0, CTSpacing.SPACE_6, 0));

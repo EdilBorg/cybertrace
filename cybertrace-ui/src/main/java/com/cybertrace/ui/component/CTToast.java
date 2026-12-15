@@ -16,7 +16,7 @@ public class CTToast {
     private static final int MAX_TOASTS = 5;
 
     public static void show(Window owner, String message, Type type) {
-        show(owner, message, type, null, 5000);
+        show(owner, message, type, null, null, 5000);
     }
 
     public static void show(Window owner, String message, Type type, String actionText, ActionListener action) {
@@ -92,7 +92,7 @@ public class CTToast {
         mainPanel.add(content, BorderLayout.CENTER);
         if (actionButton != null) mainPanel.add(actionButton, BorderLayout.EAST);
 
-        add(mainPanel, BorderLayout.CENTER);
+        toastPanel.add(mainPanel, BorderLayout.CENTER);
 
         // Close button
         JButton closeButton = new JButton("✕");

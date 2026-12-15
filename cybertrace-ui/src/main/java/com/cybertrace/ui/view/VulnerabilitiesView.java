@@ -13,7 +13,7 @@ import java.awt.event.ActionEvent;
 public class VulnerabilitiesView extends JPanel {
     private final JTable vulnTable;
     private final DefaultTableModel tableModel;
-    private final JTextField searchField;
+    private final CTTextField searchField;
     private final JComboBox<String> severityFilter;
     private final JComboBox<String> providerFilter;
     private final JComboBox<String> statusFilter;
@@ -63,25 +63,21 @@ public class VulnerabilitiesView extends JPanel {
         leftToolbarPanel.add(providerFilter);
         leftToolbarPanel.add(statusFilter);
 
-        JPanel toolbar = new JPanel(new BorderLayout());
-        toolbar.setOpaque(false);
-        toolbar.add(leftToolbarPanel, BorderLayout.WEST);
-
         CTButton exportButton = new CTButton("Exportar", CTButton.Variant.SECONDARY);
         JPanel rightToolbar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         rightToolbar.setOpaque(false);
         rightToolbar.add(exportButton);
 
-        JPanel toolbar = new JPanel(new BorderLayout());
-        toolbar.setOpaque(false);
-        toolbar.add(leftToolbarPanel, BorderLayout.WEST);
-        toolbar.add(rightToolbar, BorderLayout.EAST);
+        JPanel toolbarPanel = new JPanel(new BorderLayout());
+        toolbarPanel.setOpaque(false);
+        toolbarPanel.add(leftToolbarPanel, BorderLayout.WEST);
+        toolbarPanel.add(rightToolbar, BorderLayout.EAST);
 
-        add(toolbar, BorderLayout.NORTH);
+        add(toolbarPanel, BorderLayout.NORTH);
 
         // Table
         String[] columns = {"", "Severidade", "Título", "Ativo", "Origem", "Confiança", "1ª Detecção", "Status"};
-        DefaultTableModel tableModel = new DefaultTableModel(new String[]{"", "Severidade", "Título", "Ativo", "Origem", "Confiança", "1ª Detecção", "Status"}, 0) {
+        this.tableModel = new DefaultTableModel(columns, 0) {
             @Override public Class<?> getColumnClass(int column) {
                 return column == 0 ? Boolean.class : String.class;
             }
@@ -108,42 +104,13 @@ public class VulnerabilitiesView extends JPanel {
             tableModel.addRow(new Object[]{false, "", "Nenhuma vulnerabilidade encontrada", "", "", "", "", ""});
         }
 
-        JTable table = new CTTable(tableModel);
-        table.getColumnModel().getColumn(0).setPreferredWidth(40);
-        table.getColumnModel().getColumn(1).setPreferredWidth(80);
-        table.getColumnModel().getColumn(1).setCellRenderer(new CTTable.BadgeCellRenderer());
-        table.getColumnModel().getColumn(2).setPreferredWidth(300);
-        table.getColumnModel().getColumn(2).setCellRenderer(new CTTable.MonoCellRenderer());
-        table.getColumnModel().getColumn(3).setPreferredWidth(150);
-        table.getColumnModel().getColumn(4).setPreferredWidth(100);
-        table.getColumnModel().getColumn(5).setPreferredWidth(80);
-        table.getColumnModel().getColumn(6).setPreferredWidth(120);
-        table.getColumnModel().getColumn(7).setPreferredWidth(100);
-        table.getColumnModel().getColumn(7).setCellRenderer(new CTTable.BadgeCellRenderer());
-
-        // Empty state
-        if (tableModel.getRowCount() == 0) {
-            tableModel.addRow(new Object[]{false, "", "Nenhuma vulnerabilidade encontrada", "", "", "", "", ""});
-        }
-
-        JTable table = new CTTable(tableModel);
-        table.getColumnModel().getColumn(0).setPreferredWidth(40);
-        table.getColumnModel().getColumn(1).setPreferredWidth(80);
-        table.getColumnModel().getColumn(1).setCellRenderer(new CTTable.BadgeCellRenderer());
-        table.getColumnModel().getColumn(2).setPreferredWidth(300);
-        table.getColumnModel().getColumn(2).setCellRenderer(new CTTable.MonoCellRenderer());
-        table.getColumnModel().getColumn(3).setPreferredWidth(150);
-        table.getColumnModel().getColumn(4).setPreferredWidth(100);
-        table.getColumnModel().getColumn(5).setPreferredWidth(80);
-        table.getColumnModel().getColumn(6).setPreferredWidth(120);
-        table.getColumnModel().getColumn(7).setPreferredWidth(100);
-        table.getColumnModel().getColumn(7).setCellRenderer(new CTTable.BadgeCellRenderer());
+        vulnTable = table;
 
         // Row click -> detail
-        table.addMouseListener(new java.awt.event.MouseAdapter() {
+        vulnTable.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mouseClicked(java.awt.event.MouseEvent e) {
                 if (e.getClickCount() == 2) {
-                    int row = table.rowAtPoint(e.getPoint());
+                    int row = vulnTable.rowAtPoint(e.getPoint());
                     if (row >= 0) {
                         showDetail(row);
                     }
@@ -151,7 +118,7 @@ public class VulnerabilitiesView extends JPanel {
             }
         });
 
-        JScrollPane scrollPane = new JScrollPane(table);
+        JScrollPane scrollPane = new JScrollPane(vulnTable);
         scrollPane.setBorder(null);
         scrollPane.getViewport().setBackground(com.cybertrace.ui.theme.CTColors.BG_PRIMARY);
         scrollPane.setBorder(null);

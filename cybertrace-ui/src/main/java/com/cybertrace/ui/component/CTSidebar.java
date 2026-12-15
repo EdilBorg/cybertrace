@@ -91,15 +91,19 @@ public class CTSidebar extends JPanel {
     }
 
     private static class SidebarItem {
-        final String id;
-        final String text;
-        final Icon icon;
+        private final String id;
+        private final String text;
+        private final Icon icon;
 
         SidebarItem(String id, String text, Icon icon) {
             this.id = id;
             this.text = text;
             this.icon = icon;
         }
+
+        public String id() { return id; }
+        public String text() { return text; }
+        public Icon icon() { return icon; }
     }
 
     private class SidebarCellRenderer extends DefaultListCellRenderer {

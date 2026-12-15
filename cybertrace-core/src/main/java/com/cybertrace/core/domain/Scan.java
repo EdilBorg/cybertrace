@@ -12,7 +12,9 @@ public record Scan(
     long startedAt,
     Long completedAt,
     @NotNull List<String> providersRequested,
-    @NotNull ScanTrigger trigger
+    @NotNull ScanTrigger trigger,
+    @NotNull ScanScope scope,
+    @NotNull ScanProfile profile
 ) {
     public enum ScanStatus {
         PENDING, RUNNING, COMPLETED, PARTIAL, FAILED, QUOTA_EXCEEDED, CANCELLED, UNAUTHORIZED, OUT_OF_SCOPE;
@@ -22,7 +24,7 @@ public record Scan(
         }
     }
 
-    public static Scan create(String assetId, List<String> providers, ScanTrigger trigger) {
+    public static Scan create(String assetId, List<String> providers, ScanTrigger trigger, ScanScope scope, ScanProfile profile) {
         return new Scan(
             UUID.randomUUID().toString(),
             assetId,
@@ -30,15 +32,17 @@ public record Scan(
             System.currentTimeMillis(),
             null,
             List.copyOf(providers),
-            trigger
+            trigger,
+            scope,
+            profile
         );
     }
 
     public Scan withStatus(ScanStatus status) {
-        return new Scan(id, assetId, status, startedAt, status.isTerminal() ? System.currentTimeMillis() : null, providersRequested, trigger);
+        return new Scan(id, assetId, status, startedAt, status.isTerminal() ? System.currentTimeMillis() : null, providersRequested, trigger, scope, profile);
     }
 
     public Scan withCompletedAt(long completedAt) {
-        return new Scan(id, assetId, status, startedAt, completedAt, providersRequested, trigger);
+        return new Scan(id, assetId, status, startedAt, completedAt, providersRequested, trigger, scope, profile);
     }
 }

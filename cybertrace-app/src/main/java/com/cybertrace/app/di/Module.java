@@ -31,13 +31,13 @@ public class Module {
     private final char[] masterPassword;
 
     // Core services
-    public final TargetValidator targetValidator;
-    public final ScopeValidator scopeValidator;
+    public final TargetValidatorImpl targetValidator;
+    public final ScopeValidatorImpl scopeValidator;
     public final AuthorizationEnforcer authEnforcer;
     public final FindingCorrelator correlator;
-    public final CredentialManager credentialManager;
+    public final CredentialStore credentialManager;
     public final LogSanitizer logSanitizer;
-    public final AuditLogger auditLogger;
+    public final EventPublisher auditLogger;
 
     // Persistence
     public final SqliteDatabase database;
@@ -82,15 +82,6 @@ public class Module {
         this.keystorePath = Paths.get(userHome, ".cybertrace", "credentials.keystore").toString();
         this.masterPassword = promptForMasterPassword();
 
-        // Initialize core services
-        this.targetValidator = new TargetValidatorImpl();
-        this.scopeValidator = new ScopeValidatorImpl();
-        this.authEnforcer = new AuthorizationEnforcerImpl(authRepo, targetValidator, scopeValidator);
-        this.correlator = new FindingCorrelatorImpl();
-        this.credentialManager = new CredentialManagerImpl(keystorePath, masterPassword);
-        this.logSanitizer = new LogSanitizerImpl();
-        this.auditLogger = new AuditLoggerImpl(Paths.get(userHome, ".cybertrace", "logs", "security-audit.log"));
-
         // Initialize persistence
         this.database = new SqliteDatabase(dbPath);
         FlywayConfig.migrate(database.dataSource());
@@ -104,6 +95,15 @@ public class Module {
         this.historyRepo = new SqliteHistoryRepository(database.dataSource());
         this.providerRepo = new SqliteProviderRepository(database.dataSource());
         this.reportRepo = new SqliteReportRepository(database.dataSource());
+
+        // Initialize core services
+        this.targetValidator = new TargetValidatorImpl();
+        this.scopeValidator = new ScopeValidatorImpl();
+        this.authEnforcer = new AuthorizationEnforcerImpl(authRepo, targetValidator, scopeValidator);
+        this.correlator = new FindingCorrelatorImpl();
+        this.credentialManager = new CredentialManagerImpl(keystorePath, masterPassword);
+        this.logSanitizer = new LogSanitizerImpl();
+        this.auditLogger = new AuditLoggerImpl(Paths.get(userHome, ".cybertrace", "logs", "security-audit.log"));
 
         // Initialize integration
         this.providerRegistry = new ProviderRegistry();
@@ -120,7 +120,7 @@ public class Module {
     // Application services
     this.executor = Executors.newCachedThreadPool();
     this.scanOrchestrator = new ScanOrchestratorImpl(
-        authEnforcer, scanRepo, providerRegistry, scanResultRepo,
+        authEnforcer, scanRepo, assetRepo, providerRegistry, scanResultRepo,
         findingRepo, historyRepo, correlator, auditLogger, executor
     );
 

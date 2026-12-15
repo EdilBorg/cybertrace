@@ -1,19 +1,21 @@
 package com.cybertrace.application.service;
 
+import com.cybertrace.core.domain.Asset;
 import com.cybertrace.core.domain.Scan;
 import com.cybertrace.core.domain.ScanProfile;
+import com.cybertrace.core.domain.ScanScope;
 import com.cybertrace.core.domain.ScanTrigger;
 import com.cybertrace.core.port.ScanOrchestrator;
 import com.cybertrace.core.port.ScanRepository;
 import com.cybertrace.core.port.ScanResultRepository;
 import com.cybertrace.core.port.FindingRepository;
 import com.cybertrace.core.port.HistoryRepository;
+import com.cybertrace.core.port.AssetRepository;
 import com.cybertrace.core.service.FindingCorrelator;
 import com.cybertrace.core.port.EventPublisher;
 import com.cybertrace.integration.provider.ProviderClient;
 import com.cybertrace.integration.provider.ProviderRegistry;
 import com.cybertrace.core.domain.ProviderConfig;
-import com.cybertrace.core.domain.ScanScope;
 import com.cybertrace.core.domain.ScanResult;
 import com.cybertrace.core.exception.AuthorizationException;
 import com.cybertrace.core.exception.ProviderException;
@@ -26,6 +28,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -34,6 +37,7 @@ import java.util.stream.Collectors;
 public class ScanOrchestratorImpl implements ScanOrchestrator {
     private final AuthorizationEnforcer authEnforcer;
     private final ScanRepository scanRepo;
+    private final AssetRepository assetRepo;
     private final ProviderRegistry providerRegistry;
     private final ScanResultRepository scanResultRepo;
     private final FindingRepository findingRepo;
@@ -44,14 +48,17 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
     private final ExecutorService executor;
 
     private final Map<String, CompletableFuture<Scan>> runningScans = new ConcurrentHashMap<>();
+    private final Map<String, List<CompletableFuture<ProviderTask.ProviderResult>>> runningProviderTasks = new ConcurrentHashMap<>();
 
     public ScanOrchestratorImpl(AuthorizationEnforcer authEnforcer, ScanRepository scanRepo,
+                                AssetRepository assetRepo,
                                 ProviderRegistry providerRegistry, ScanResultRepository scanResultRepo,
                                 FindingRepository findingRepo, HistoryRepository historyRepo,
                                 FindingCorrelator correlator, EventPublisher auditLogger,
                                 ExecutorService executor) {
         this.authEnforcer = authEnforcer;
         this.scanRepo = scanRepo;
+        this.assetRepo = assetRepo;
         this.providerRegistry = providerRegistry;
         this.scanResultRepo = scanResultRepo;
         this.findingRepo = findingRepo;
@@ -64,19 +71,19 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
 
     @Override
     public CompletableFuture<Scan> startScan(String assetId, List<String> providerIds,
-                                             ScanProfile profile, ScanTrigger trigger) {
+                                             ScanProfile profile, ScanTrigger trigger, ScanScope scope) {
         CompletableFuture<Scan> future = CompletableFuture.supplyAsync(() -> {
-            Scan scan = Scan.create(assetId, providerIds, trigger);
+            Scan scan = Scan.create(assetId, providerIds, trigger, scope, profile);
             scan = scanRepo.save(scan);
 
-            // Update to RUNNING
             Scan currentScan = scan.withStatus(Scan.ScanStatus.RUNNING);
             scanRepo.save(currentScan);
 
-            runningScans.put(currentScan.id(), CompletableFuture.completedFuture(currentScan));
+            String assetUrl = assetRepo.findById(assetId)
+                .map(Asset::value)
+                .orElseThrow(() -> new IllegalArgumentException("Asset not found: " + assetId));
 
             try {
-                // Validate all providers exist before starting
                 List<String> missingProviders = providerIds.stream()
                     .filter(id -> providerRegistry.get(id) == null)
                     .toList();
@@ -85,7 +92,6 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                         "Providers not registered: " + missingProviders);
                 }
 
-                // Execute scan for each provider
                 List<ProviderConfig> providerConfigs = providerIds.stream()
                     .map(id -> {
                         ProviderClient client = providerRegistry.get(id);
@@ -100,35 +106,49 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                     })
                     .toList();
 
-                // Submit provider tasks
                 List<CompletableFuture<ProviderTask.ProviderResult>> providerFutures = providerConfigs.stream()
                     .map(config -> CompletableFuture.supplyAsync(() -> {
                         ProviderClient client = providerRegistry.get(config.providerId());
                         ProviderTask task = new ProviderTask(
-                            currentScan, config, ScanScope.defaultScope(), client,
+                            currentScan, assetUrl, config, scope, profile, client,
                             scanRepo, scanResultRepo, historyRepo, logSanitizer
                         );
                         return task.call();
                     }, executor))
                     .toList();
 
-                // Wait for all providers to complete
-                CompletableFuture.allOf(providerFutures.toArray(CompletableFuture[]::new)).join();
+                runningProviderTasks.put(currentScan.id(), providerFutures);
 
-                // Collect results
                 List<ProviderTask.ProviderResult> results = providerFutures.stream()
-                    .map(CompletableFuture::join)
+                    .map(futureResult -> {
+                        try {
+                            return futureResult.join();
+                        } catch (Exception e) {
+                            Throwable cause = e.getCause() != null ? e.getCause() : e;
+                            String errorMsg = cause.getMessage();
+                            String sanitizedError = logSanitizer.sanitize(errorMsg);
+                            String providerId = "unknown";
+                            try {
+                                ProviderTask.ProviderResult partial = (ProviderTask.ProviderResult) futureResult.getNow(null);
+                                if (partial != null) {
+                                    providerId = partial.providerScanId() != null ? partial.providerScanId() : "unknown";
+                                }
+                            } catch (Exception ignored) {}
+                            return new ProviderTask.ProviderResult(
+                                null, providerId,
+                                com.cybertrace.integration.provider.ProviderClient.ScanStatus.FAILED,
+                                List.of(), sanitizedError, Duration.ZERO
+                            );
+                        }
+                    })
                     .toList();
 
-                // Process findings and correlate
                 processFindings(currentScan, results);
 
-                // Determine final status
                 Scan.ScanStatus finalStatus = determineFinalStatus(results);
                 Scan finalScan = currentScan.withStatus(finalStatus);
                 scanRepo.save(finalScan);
 
-                // Audit log
                 auditLogger.publish(new com.cybertrace.core.domain.SecurityEvent(
                     java.util.UUID.randomUUID().toString(),
                     com.cybertrace.core.domain.SecurityEvent.EventType.SCAN_COMPLETED,
@@ -157,9 +177,11 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                 throw new RuntimeException(e);
             } finally {
                 runningScans.remove(currentScan.id());
+                runningProviderTasks.remove(currentScan.id());
             }
         }, executor);
 
+        runningScans.put(future.join().id(), future);
         return future;
     }
 
@@ -180,16 +202,13 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                     pf.cvssVector()
                 );
 
-                // Add evidence
                 if (pf.evidence() != null && !pf.evidence().isBlank()) {
-                    // Evidence would be added here via a separate method
                 }
 
                 findingRepo.save(finding);
             }
         }
 
-        // Correlate findings - collect all findings from all scan results of this scan
         List<ScanResult> scanResults = scanResultRepo.findByScanId(scan.id());
         List<com.cybertrace.core.domain.Finding> allFindings = scanResults.stream()
             .flatMap(sr -> findingRepo.findByScanResultId(sr.id()).stream())
@@ -223,10 +242,44 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
             if (scanOpt.isEmpty()) return;
 
             Scan scan = scanOpt.get();
-            if (!scan.status().isTerminal()) {
-                scan = scan.withStatus(Scan.ScanStatus.CANCELLED);
-                scanRepo.save(scan);
+            if (scan.status().isTerminal()) return;
+
+            List<CompletableFuture<ProviderTask.ProviderResult>> providerFutures = runningProviderTasks.get(scanId);
+            if (providerFutures != null) {
+                for (CompletableFuture<ProviderTask.ProviderResult> future : providerFutures) {
+                    future.cancel(true);
+                }
             }
+
+            List<ScanResult> scanResults = scanResultRepo.findByScanId(scanId);
+            for (ScanResult sr : scanResults) {
+                if (!sr.status().isTerminal() && sr.providerScanId() != null) {
+                    ProviderClient client = providerRegistry.get(sr.provider());
+                    if (client != null) {
+                        try {
+                            ProviderConfig config = new ProviderConfig(
+                                sr.provider(), true, null, List.of(), 0, 0
+                            );
+                            client.cancelScan(config, sr.providerScanId());
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+            }
+
+            scan = scan.withStatus(Scan.ScanStatus.CANCELLED);
+            scanRepo.save(scan);
+
+            auditLogger.publish(new com.cybertrace.core.domain.SecurityEvent(
+                java.util.UUID.randomUUID().toString(),
+                com.cybertrace.core.domain.SecurityEvent.EventType.SCAN_CANCELLED,
+                System.currentTimeMillis(),
+                "system",
+                scanId,
+                "scan",
+                Map.of("providers", scan.providersRequested().size()),
+                null
+            ));
         }, executor);
     }
 

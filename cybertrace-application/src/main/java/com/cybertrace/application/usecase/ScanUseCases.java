@@ -2,6 +2,7 @@ package com.cybertrace.application.usecase;
 
 import com.cybertrace.core.domain.Scan;
 import com.cybertrace.core.domain.ScanProfile;
+import com.cybertrace.core.domain.ScanScope;
 import com.cybertrace.core.domain.ScanTrigger;
 import com.cybertrace.core.port.ScanOrchestrator;
 import com.cybertrace.core.port.ScanRepository;
@@ -30,31 +31,35 @@ public class ScanUseCases {
 
     public CompletableFuture<Scan> startScan(String assetId, List<String> providerIds,
                                              ScanProfile profile, ScanTrigger trigger) {
-        return assetRepo.findById(assetId)
-            .map(asset -> {
-                try {
-                    // Validate authorization and target before starting scan
-                    authEnforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest(
-                        asset.value(), false, com.cybertrace.core.domain.ScanScope.defaultScope()
-                    ));
-                } catch (com.cybertrace.core.exception.AuthorizationException e) {
-                    throw new AuthorizationException(e.code, e.getMessage());
-                }
-                return orchestrator.startScan(assetId, providerIds, profile, trigger);
-            })
-            .orElseThrow(() -> new ValidationException("Asset not found: " + assetId));
+        Optional<com.cybertrace.core.domain.Asset> assetOpt = assetRepo.findById(assetId);
+        if (assetOpt.isEmpty()) {
+            return CompletableFuture.failedFuture(new ValidationException("Asset not found: " + assetId));
+        }
+        
+        ScanScope authorizedScope = ScanScope.defaultScope();
+        com.cybertrace.core.domain.Asset asset = assetOpt.get();
+        
+        try {
+            authEnforcer.enforceCanScan(asset, new AuthorizationEnforcer.ScanRequest(
+                asset.value(), false, authorizedScope
+            ));
+        } catch (com.cybertrace.core.exception.AuthorizationException e) {
+            return CompletableFuture.failedFuture(new AuthorizationException(e.code, e.getMessage()));
+        }
+        
+        return orchestrator.startScan(assetId, providerIds, profile, trigger, authorizedScope);
     }
 
     public CompletableFuture<Void> cancelScan(String scanId) {
         return scanRepo.findById(scanId)
             .map(scan -> orchestrator.cancelScan(scanId))
-            .orElseThrow(() -> new ValidationException("Scan not found: " + scanId));
+            .orElseGet(() -> CompletableFuture.failedFuture(new ValidationException("Scan not found: " + scanId)));
     }
 
     public CompletableFuture<Scan> getScanStatus(String scanId) {
         return scanRepo.findById(scanId)
             .map(scan -> orchestrator.getScanStatus(scanId))
-            .orElseThrow(() -> new ValidationException("Scan not found: " + scanId));
+            .orElseGet(() -> CompletableFuture.failedFuture(new ValidationException("Scan not found: " + scanId)));
     }
 
     public List<Scan> listScans(String assetId) {

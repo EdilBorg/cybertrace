@@ -19,12 +19,12 @@ public class SqliteScanRepository implements ScanRepository {
     }
 
     private static final String INSERT = """
-        INSERT INTO scans (id, asset_id, status, started_at, completed_at, providers_requested, trigger)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO scans (id, asset_id, status, started_at, completed_at, providers_requested, trigger, scope_json, profile)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
     private static final String UPDATE = """
-        UPDATE scans SET status = ?, completed_at = ? WHERE id = ?
+        UPDATE scans SET status = ?, completed_at = ?, scope_json = ?, profile = ? WHERE id = ?
         """;
 
     private static final String SELECT_BY_ID = "SELECT * FROM scans WHERE id = ?";
@@ -47,10 +47,14 @@ public class SqliteScanRepository implements ScanRepository {
                 if (scan.completedAt() != null) ps.setLong(5, scan.completedAt()); else ps.setNull(5, Types.BIGINT);
                 ps.setString(6, String.join(",", scan.providersRequested()));
                 ps.setString(7, scan.trigger().name());
+                ps.setString(8, scan.scope().toJson());
+                ps.setString(9, scan.profile().name());
             } else {
                 ps.setString(1, scan.status().name());
                 if (scan.completedAt() != null) ps.setLong(2, scan.completedAt()); else ps.setNull(2, Types.BIGINT);
-                ps.setString(3, scan.id());
+                ps.setString(3, scan.scope().toJson());
+                ps.setString(4, scan.profile().name());
+                ps.setString(5, scan.id());
             }
             ps.executeUpdate();
             return scan;
@@ -136,6 +140,14 @@ public class SqliteScanRepository implements ScanRepository {
         String providersStr = rs.getString("providers_requested");
         java.util.List<String> providers = providersStr.isEmpty() ? java.util.List.of() :
             java.util.Arrays.asList(providersStr.split(","));
+        String scopeJson = rs.getString("scope_json");
+        com.cybertrace.core.domain.ScanScope scope = scopeJson != null && !scopeJson.isBlank()
+            ? com.cybertrace.core.domain.ScanScope.fromJson(scopeJson)
+            : com.cybertrace.core.domain.ScanScope.defaultScope();
+        String profileStr = rs.getString("profile");
+        com.cybertrace.core.domain.ScanProfile profile = profileStr != null && !profileStr.isBlank()
+            ? com.cybertrace.core.domain.ScanProfile.valueOf(profileStr)
+            : com.cybertrace.core.domain.ScanProfile.STANDARD;
         return new Scan(
             rs.getString("id"),
             rs.getString("asset_id"),
@@ -143,7 +155,9 @@ public class SqliteScanRepository implements ScanRepository {
             rs.getLong("started_at"),
             rs.getObject("completed_at") != null ? rs.getLong("completed_at") : null,
             providers,
-            ScanTrigger.valueOf(rs.getString("trigger"))
+            ScanTrigger.valueOf(rs.getString("trigger")),
+            scope,
+            profile
         );
     }
 }

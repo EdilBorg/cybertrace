@@ -3,6 +3,7 @@ package com.cybertrace.application.task;
 import com.cybertrace.core.domain.Scan;
 import com.cybertrace.core.domain.ProviderConfig;
 import com.cybertrace.core.domain.ScanScope;
+import com.cybertrace.core.domain.ScanProfile;
 import com.cybertrace.integration.provider.ProviderClient;
 import com.cybertrace.core.port.ScanRepository;
 import com.cybertrace.core.port.ScanResultRepository;
@@ -21,8 +22,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
     private final Scan scan;
+    private final String assetUrl;
     private final ProviderConfig config;
     private final ScanScope scope;
+    private final ScanProfile profile;
     private final ProviderClient client;
     private final ScanRepository scanRepo;
     private final ScanResultRepository scanResultRepo;
@@ -30,12 +33,14 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
     private final LogSanitizer logSanitizer;
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    public ProviderTask(Scan scan, ProviderConfig config, ScanScope scope, ProviderClient client,
+    public ProviderTask(Scan scan, String assetUrl, ProviderConfig config, ScanScope scope, ScanProfile profile, ProviderClient client,
                         ScanRepository scanRepo, ScanResultRepository scanResultRepo,
                         HistoryRepository historyRepo, LogSanitizer logSanitizer) {
         this.scan = scan;
+        this.assetUrl = assetUrl;
         this.config = config;
         this.scope = scope;
+        this.profile = profile;
         this.client = client;
         this.scanRepo = scanRepo;
         this.scanResultRepo = scanResultRepo;
@@ -49,17 +54,15 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
         scanResult = scanResultRepo.save(scanResult);
 
         try {
-            // Start scan
-            ProviderClient.ProviderScanResult startResult = client.startScan(config, "", ScanScope.defaultScope(), null).join();
+            ProviderClient.ProviderScanResult startResult = client.startScan(config, assetUrl, scope, profile).join();
             scanResult = scanResult.withProviderScanId(startResult.providerScanId());
             scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.RUNNING);
             scanResultRepo.save(scanResult);
 
-            // Poll for completion
             ProviderClient.ProviderScanStatus status;
             do {
                 try {
-                    Thread.sleep(2000); // Poll every 2 seconds
+                    Thread.sleep(2000);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     throw new ProviderException(ProviderException.Code.PROVIDER_ERROR, "Scan interrupted");
@@ -79,16 +82,13 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
                 }
             } while (status.status() != ProviderClient.ScanStatus.COMPLETED);
 
-            // Get final results
             ProviderClient.ProviderScanResult result = client.getResult(config, startResult.providerScanId());
 
-            // Save scan result with findings
             scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.COMPLETED)
                 .withFindings(MAPPER.writeValueAsString(result.findings()))
                 .withDuration(result.duration().toMillis());
             scanResultRepo.save(scanResult);
 
-            // Log history entry (sanitized)
             String sanitizedRequest = logSanitizer.sanitize("POST /api/v3/scan with target URL");
             String sanitizedResponse = logSanitizer.sanitize("Scan completed with " + result.findings().size() + " findings");
             HistoryEntry history = HistoryEntry.create(

@@ -8,14 +8,15 @@ import com.cybertrace.ui.theme.CTTypography;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.util.UUID;
 
 public class ReportsView extends JPanel {
-    private final JTable reportsTable;
-    private final DefaultTableModel tableModel;
-    private final CTButton generateButton;
-    private final CardLayout wizardLayout;
-    private final JPanel wizardPanel;
     private int currentStep = 0;
+    private JTable reportsTable;
+    private DefaultTableModel tableModel;
+    private JPanel mainContent;
+    private JPanel wizardPanel;
+    private CardLayout wizardLayout;
 
     public ReportsView() {
         setLayout(new BorderLayout());
@@ -26,16 +27,37 @@ public class ReportsView extends JPanel {
         JPanel toolbar = new JPanel(new BorderLayout());
         toolbar.setOpaque(false);
 
-        generateButton = new CTButton("+ Gerar Relatório", CTButton.Variant.PRIMARY);
+        CTButton generateButton = new CTButton("+ Gerar Relatório", CTButton.Variant.PRIMARY);
         generateButton.addActionListener(e -> startWizard());
-
-        JPanel toolbar = new JPanel(new BorderLayout());
-        toolbar.setOpaque(false);
-        toolbar.add(generateButton, BorderLayout.LEFT);
+        toolbar.add(generateButton, BorderLayout.WEST);
 
         add(toolbar, BorderLayout.NORTH);
 
-        // Wizard (initially hidden)
+        // Reports list table
+        String[] columns = {"Nome", "Formato", "Gerado em", "Tamanho", "Ações"};
+        tableModel = new DefaultTableModel(new String[]{"Nome", "Formato", "Gerado em", "Tamanho", "Ações"}, 0) {
+            @Override public boolean isCellEditable(int row, int column) { return false; }
+        };
+
+        reportsTable = new CTTable(tableModel);
+        reportsTable.getColumnModel().getColumn(0).setPreferredWidth(250);
+        reportsTable.getColumnModel().getColumn(1).setPreferredWidth(80);
+        reportsTable.getColumnModel().getColumn(2).setPreferredWidth(150);
+        reportsTable.getColumnModel().getColumn(3).setPreferredWidth(100);
+        reportsTable.getColumnModel().getColumn(4).setPreferredWidth(100);
+
+        // Empty state
+        if (tableModel.getRowCount() == 0) {
+            tableModel.addRow(new Object[]{"Nenhum relatório gerado", "", "", "", ""});
+        }
+
+        JScrollPane scrollPane = new JScrollPane(reportsTable);
+        scrollPane.setBorder(null);
+        scrollPane.getViewport().setBackground(com.cybertrace.ui.theme.CTColors.BG_PRIMARY);
+        scrollPane.setBorder(null);
+        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+
+        // Wizard
         wizardPanel = new JPanel(new CardLayout());
         wizardLayout = (CardLayout) wizardPanel.getLayout();
 
@@ -51,55 +73,26 @@ public class ReportsView extends JPanel {
         // Step 4: Result
         wizardPanel.add(createResultStep(), "result");
 
-        // Reports list table
-        String[] columns = {"Nome", "Formato", "Gerado em", "Tamanho", "Ações"};
-        DefaultTableModel tableModel = new DefaultTableModel(new String[]{"Nome", "Formato", "Gerado em", "Tamanho", "Ações"}, 0) {
-            @Override public boolean isCellEditable(int row, int column) { return false; }
-        };
-
-        JTable table = new CTTable(tableModel);
-        table.getColumnModel().getColumn(0).setPreferredWidth(250);
-        table.getColumnModel().getColumn(1).setPreferredWidth(80);
-        table.getColumnModel().getColumn(2).setPreferredWidth(150);
-        table.getColumnModel().getColumn(3).setPreferredWidth(100);
-        table.getColumnModel().getColumn(4).setPreferredWidth(100);
-
-        // Empty state
-        if (tableModel.getRowCount() == 0) {
-            tableModel.addRow(new Object[]{"Nenhum relatório gerado", "", "", "", ""});
-        }
-
-        JTable table = new CTTable(tableModel);
-        table.getColumnModel().getColumn(0).setPreferredWidth(250);
-        table.getColumnModel().getColumn(1).setPreferredWidth(80);
-        table.getColumnModel().getColumn(2).setPreferredWidth(150);
-        table.getColumnModel().getColumn(3).setPreferredWidth(100);
-        table.getColumnModel().getColumn(4).setPreferredWidth(100);
-
-        JScrollPane scrollPane = new JScrollPane(new JTable(tableModel));
-        scrollPane.setBorder(null);
-        scrollPane.getViewport().setBackground(com.cybertrace.ui.theme.CTColors.BG_PRIMARY);
-        scrollPane.setBorder(null);
-        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
-
         // Main content with wizard overlay
-        JPanel mainContent = new JPanel(new CardLayout());
+        mainContent = new JPanel(new CardLayout());
         mainContent.add(scrollPane, "list");
         mainContent.add(wizardPanel, "wizard");
+
+        CardLayout mainCardLayout = (CardLayout) mainContent.getLayout();
+        mainCardLayout.show(mainContent, "list");
 
         JPanel container = new JPanel(new BorderLayout());
         container.setOpaque(false);
         container.add(mainContent, BorderLayout.CENTER);
 
         add(container, BorderLayout.CENTER);
-
-        // Initially show list
-        ((CardLayout) mainContent.getLayout()).show(mainContent, "list");
     }
 
     private void startWizard() {
-        currentStep = 0;
-        ((CardLayout) mainContent.getLayout()).show(mainContent, "wizard");
+        Container parent = getParent();
+        if (parent != null && parent.getLayout() instanceof CardLayout) {
+            ((CardLayout) parent.getLayout()).show(parent, "wizard");
+        }
         wizardLayout.show(wizardPanel, "scope");
     }
 
@@ -120,9 +113,12 @@ public class ReportsView extends JPanel {
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         buttons.setOpaque(false);
         CTButton next = new CTButton("Próximo", CTButton.Variant.PRIMARY);
-        next.addActionListener(e -> { currentStep = 1; wizardLayout.show(wizardPanel, "format"); });
+        next.addActionListener(e -> wizardLayout.show(wizardPanel, "format"));
         CTButton cancel = new CTButton("Cancelar", CTButton.Variant.SECONDARY);
-        cancel.addActionListener(e -> { ((CardLayout) getComponent(0).getLayout()).show(getComponent(0), "list"); });
+        cancel.addActionListener(e -> {
+            CardLayout mainCardLayout = (CardLayout) mainContent.getLayout();
+            mainCardLayout.show(mainContent, "list");
+        });
         buttons.add(cancel);
         buttons.add(next);
         panel.add(buttons);
@@ -157,9 +153,9 @@ public class ReportsView extends JPanel {
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         buttons.setOpaque(false);
         CTButton back = new CTButton("Voltar", CTButton.Variant.SECONDARY);
-        back.addActionListener(e -> { wizardLayout.show(wizardPanel, "scope"); });
+        back.addActionListener(e -> wizardLayout.show(wizardPanel, "scope"));
         CTButton next = new CTButton("Próximo", CTButton.Variant.PRIMARY);
-        next.addActionListener(e -> { wizardLayout.show(wizardPanel, "options"); });
+        next.addActionListener(e -> wizardLayout.show(wizardPanel, "options"));
         buttons.add(back);
         buttons.add(next);
         panel.add(buttons);
@@ -256,9 +252,9 @@ public class ReportsView extends JPanel {
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         buttons.setOpaque(false);
         CTButton back = new CTButton("Voltar", CTButton.Variant.SECONDARY);
-        back.addActionListener(e -> { wizardLayout.show(wizardPanel, "format"); });
+        back.addActionListener(e -> wizardLayout.show(wizardPanel, "format"));
         CTButton generate = new CTButton("Gerar", CTButton.Variant.PRIMARY);
-        generate.addActionListener(e -> { wizardLayout.show(wizardPanel, "result"); });
+        generate.addActionListener(e -> wizardLayout.show(wizardPanel, "result"));
         buttons.add(back);
         buttons.add(generate);
         panel.add(buttons);
@@ -288,9 +284,15 @@ public class ReportsView extends JPanel {
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         buttons.setOpaque(false);
         CTButton newReport = new CTButton("Novo Relatório", CTButton.Variant.PRIMARY);
-        newReport.addActionListener(e -> { wizardLayout.show(wizardPanel, "scope"); currentStep = 0; });
+        newReport.addActionListener(e -> {
+            wizardLayout.show(wizardPanel, "scope");
+            currentStep = 0;
+        });
         CTButton close = new CTButton("Fechar", CTButton.Variant.SECONDARY);
-        close.addActionListener(e -> { ((CardLayout) getComponent(0).getLayout()).show(getComponent(0), "list"); });
+        close.addActionListener(e -> {
+            CardLayout mainCardLayout = (CardLayout) mainContent.getLayout();
+            mainCardLayout.show(mainContent, "list");
+        });
         buttons.add(newReport);
         buttons.add(close);
         panel.add(buttons);

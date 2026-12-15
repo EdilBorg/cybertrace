@@ -24,7 +24,14 @@ public class CTBadge extends JLabel {
         final Color border;
 
         Variant(Color bg, Color fg, Color border) { this.bg = bg; this.fg = fg; this.border = border; }
-        Variant(Color color) { this(color.deriveColor(0, 0.15f, 1f), color, null); }
+        Variant(Color color) { this(lighten(color, 0.15f), color, null); }
+
+        private static Color lighten(Color color, float factor) {
+            int r = Math.min(255, (int) (color.getRed() + (255 - color.getRed()) * factor));
+            int g = Math.min(255, (int) (color.getGreen() + (255 - color.getGreen()) * factor));
+            int b = Math.min(255, (int) (color.getBlue() + (255 - color.getBlue()) * factor));
+            return new Color(r, g, b, color.getAlpha());
+        }
     }
 
     public CTBadge(String text, Variant variant) {

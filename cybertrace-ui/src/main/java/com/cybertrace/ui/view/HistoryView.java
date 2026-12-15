@@ -51,15 +51,15 @@ public class HistoryView extends JPanel {
         CTButton exportButton = new CTButton("Exportar CSV", CTButton.Variant.SECONDARY);
         leftToolbar.add(exportButton);
 
-        JPanel toolbar = new JPanel(new BorderLayout());
-        toolbar.setOpaque(false);
-        toolbar.add(leftToolbar, BorderLayout.WEST);
+        JPanel toolbarPanel = new JPanel(new BorderLayout());
+        toolbarPanel.setOpaque(false);
+        toolbarPanel.add(leftToolbar, BorderLayout.WEST);
 
-        add(toolbar, BorderLayout.NORTH);
+        add(toolbarPanel, BorderLayout.NORTH);
 
         // Table
         String[] columns = {"Timestamp", "Fornecedor", "Método", "Endpoint", "Status", "Duração", "Erro"};
-        DefaultTableModel tableModel = new DefaultTableModel(columns, 0) {
+        this.tableModel = new DefaultTableModel(columns, 0) {
             @Override public boolean isCellEditable(int row, int column) { return false; }
         };
 
@@ -80,23 +80,13 @@ public class HistoryView extends JPanel {
             tableModel.addRow(new Object[]{"—", "Histórico vazio", "", "", "", "", ""});
         }
 
-        JTable table = new CTTable(tableModel);
-        table.getColumnModel().getColumn(0).setPreferredWidth(140);
-        table.getColumnModel().getColumn(1).setPreferredWidth(100);
-        table.getColumnModel().getColumn(2).setPreferredWidth(80);
-        table.getColumnModel().getColumn(3).setPreferredWidth(300);
-        table.getColumnModel().getColumn(3).setCellRenderer(new CTTable.MonoCellRenderer());
-        table.getColumnModel().getColumn(4).setPreferredWidth(100);
-        table.getColumnModel().getColumn(4).setCellRenderer(new CTTable.BadgeCellRenderer());
-        table.getColumnModel().getColumn(5).setPreferredWidth(80);
-        table.getColumnModel().getColumn(6).setPreferredWidth(200);
-        table.getColumnModel().getColumn(6).setCellRenderer(new CTTable.MonoCellRenderer());
+        historyTable = table;
 
         // Row click -> detail
-        table.addMouseListener(new java.awt.event.MouseAdapter() {
+        historyTable.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mouseClicked(java.awt.event.MouseEvent e) {
                 if (e.getClickCount() == 2) {
-                    int row = table.rowAtPoint(e.getPoint());
+                    int row = historyTable.rowAtPoint(e.getPoint());
                     if (row >= 0) {
                         showDetail(row);
                     }
@@ -104,7 +94,7 @@ public class HistoryView extends JPanel {
             }
         });
 
-        JScrollPane scrollPane = new JScrollPane(table);
+        JScrollPane scrollPane = new JScrollPane(historyTable);
         scrollPane.setBorder(null);
         scrollPane.getViewport().setBackground(com.cybertrace.ui.theme.CTColors.BG_PRIMARY);
         scrollPane.setBorder(null);

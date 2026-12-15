@@ -48,7 +48,7 @@ public class CTTabbedPane extends JTabbedPane {
         }
 
         @Override
-        protected void paintText(Graphics g, int tabPlacement, Font font, FontMetrics metrics, int tabIndex, String title, TextLayout textLayout, int x, int y, boolean isSelected) {
+        protected void paintText(Graphics g, int tabPlacement, Font font, FontMetrics metrics, int tabIndex, String title, Rectangle textRect, boolean isSelected) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -56,7 +56,7 @@ public class CTTabbedPane extends JTabbedPane {
             Color textColor = isSelected ? CTColors.TEXT_PRIMARY : CTColors.TEXT_SECONDARY;
             g2.setColor(textColor);
             g2.setFont(CTTypography.body());
-            super.paintText(g2, tabPlacement, CTTypography.body(), g2.getFontMetrics(CTTypography.body()), tabIndex, title, textLayout, x, y, isSelected);
+            g2.drawString(title, textRect.x, textRect.y + metrics.getAscent());
             g2.dispose();
         }
 

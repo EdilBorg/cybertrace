@@ -3,6 +3,7 @@ package com.cybertrace.ui.main;
 import com.cybertrace.ui.component.CTButton;
 import com.cybertrace.ui.component.CTSidebar;
 import com.cybertrace.ui.component.CTToast;
+import com.cybertrace.ui.controller.NavigationController;
 import com.cybertrace.ui.theme.CTColors;
 import com.cybertrace.ui.theme.CTSpacing;
 import com.cybertrace.ui.theme.CTTheme;
@@ -17,11 +18,11 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 public class MainFrame extends JFrame {
-    private final CTSidebar sidebar;
+    private CTSidebar sidebar;
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel contentPane = new JPanel(cardLayout);
     private final Map<String, JPanel> views = new HashMap<>();
-    private final NavigationController navController;
+    private NavigationController navController;
 
     public MainFrame(
         ProjectUseCases projectUC,
@@ -33,15 +34,15 @@ public class MainFrame extends JFrame {
         ReportUseCases reportUC,
         SettingsUseCases settingsUC
     ) {
-        navController = new NavigationController(
-            projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC, this
-        );
-
         initFrame();
         initSidebar();
         initViews();
         initHeader();
         layoutComponents();
+
+        navController = new NavigationController(
+            projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC, this
+        );
 
         navController.navigateTo("dashboard");
     }

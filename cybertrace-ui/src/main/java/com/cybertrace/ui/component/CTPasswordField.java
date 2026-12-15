@@ -5,6 +5,7 @@ import com.cybertrace.ui.theme.CTSpacing;
 import com.cybertrace.ui.theme.CTTypography;
 
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;

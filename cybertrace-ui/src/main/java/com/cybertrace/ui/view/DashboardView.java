@@ -6,6 +6,7 @@ import com.cybertrace.ui.theme.CTSpacing;
 import com.cybertrace.ui.theme.CTTypography;
 
 import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.util.List;
 import java.util.Map;
@@ -18,8 +19,8 @@ public class DashboardView extends JPanel {
     private final JLabel vulnHighLabel;
     private final JLabel vulnMediumLabel;
     private final JLabel vulnLowLabel;
-    private final JTable activityTable;
-    private final DefaultTableModel activityModel;
+    private JTable activityTable;
+    private DefaultTableModel activityModel;
 
     public DashboardView() {
         setLayout(new BorderLayout());
@@ -35,18 +36,24 @@ public class DashboardView extends JPanel {
         add(title, BorderLayout.NORTH);
 
         // Stats row
-        JPanel statsRow = new JPanel(new GridLayout(1, 4, CTSpacing.SPACE_4, 0));
+        JPanel statsRow = new JPanel(new GridLayout(1, 7, CTSpacing.SPACE_4, 0));
         statsRow.setOpaque(false);
 
-        totalProjectsLabel = createStatCard("Websites", "0", CTColors.STATUS_INFO);
-        totalAssetsLabel = createStatCard("Ativos", "0", CTColors.STATUS_SUCCESS);
-        totalScansLabel = createStatCard("Scans", "0", CTColors.STATUS_WARNING);
-        vulnCriticalLabel = createStatCard("Críticas", "0", CTColors.STATUS_CRITICAL);
+        totalProjectsLabel = createStatCard("Websites", "0", CTColors.STATUS_INFO, "totalProjectsLabel");
+        totalAssetsLabel = createStatCard("Ativos", "0", CTColors.STATUS_SUCCESS, "totalAssetsLabel");
+        totalScansLabel = createStatCard("Scans", "0", CTColors.STATUS_WARNING, "totalScansLabel");
+        vulnCriticalLabel = createStatCard("Críticas", "0", CTColors.STATUS_CRITICAL, "vulnCriticalLabel");
+        vulnHighLabel = createStatCard("Altas", "0", CTColors.STATUS_HIGH, "vulnHighLabel");
+        vulnMediumLabel = createStatCard("Médias", "0", CTColors.STATUS_MEDIUM, "vulnMediumLabel");
+        vulnLowLabel = createStatCard("Baixas", "0", CTColors.STATUS_LOW, "vulnLowLabel");
 
         statsRow.add(totalProjectsLabel);
         statsRow.add(totalAssetsLabel);
         statsRow.add(totalScansLabel);
         statsRow.add(vulnCriticalLabel);
+        statsRow.add(vulnHighLabel);
+        statsRow.add(vulnMediumLabel);
+        statsRow.add(vulnLowLabel);
 
         // Charts row
         JPanel chartsRow = new JPanel(new GridLayout(1, 2, CTSpacing.SPACE_4, 0));
@@ -80,10 +87,10 @@ public class DashboardView extends JPanel {
         add(scrollPane, BorderLayout.CENTER);
     }
 
-    private JLabel createStatCard(String label, String value, Color accent) {
-        JPanel card = new CTCard();
+    private JLabel createStatCard(String label, String value, Color accent, String fieldName) {
+        CTCard card = new CTCard();
         card.setLayout(new BorderLayout());
-        card.setPreferredSize(new Dimension(200, 100));
+        card.setPreferredSize(new Dimension(150, 100));
 
         JLabel valueLabel = new JLabel(value);
         valueLabel.setFont(com.cybertrace.ui.theme.CTTypography.display());
@@ -123,9 +130,7 @@ public class DashboardView extends JPanel {
         card.add(top, BorderLayout.NORTH);
         card.add(center, BorderLayout.CENTER);
 
-        // We need to return the value label for updates
-        // This is a simplified approach - in real implementation, we'd keep references
-        return new JLabel(value);
+        return valueLabel;
     }
 
     private JPanel createVulnChartCard() {
@@ -151,13 +156,13 @@ public class DashboardView extends JPanel {
         activityModel = new DefaultTableModel(columns, 0) {
             @Override public boolean isCellEditable(int row, int column) { return false; }
         };
-        activityTable = new CTTable(activityModel);
-        activityTable.getColumnModel().getColumn(0).setPreferredWidth(80);
-        activityTable.getColumnModel().getColumn(1).setPreferredWidth(120);
-        activityTable.getColumnModel().getColumn(2).setPreferredWidth(200);
-        activityTable.getColumnModel().getColumn(3).setPreferredWidth(100);
+        JTable table = new CTTable(activityModel);
+        table.getColumnModel().getColumn(0).setPreferredWidth(80);
+        table.getColumnModel().getColumn(1).setPreferredWidth(120);
+        table.getColumnModel().getColumn(2).setPreferredWidth(200);
+        table.getColumnModel().getColumn(3).setPreferredWidth(100);
 
-        JScrollPane scrollPane = new JScrollPane(activityTable);
+        JScrollPane scrollPane = new JScrollPane(table);
         scrollPane.setBorder(null);
         scrollPane.getViewport().setBackground(com.cybertrace.ui.theme.CTColors.BG_CARD);
 
@@ -166,7 +171,7 @@ public class DashboardView extends JPanel {
             activityModel.addRow(new Object[]{"—", "Nenhuma atividade", "", ""});
         }
 
-        add(scrollPane, BorderLayout.CENTER);
+        card.addContent(scrollPane);
         return card;
     }
 
@@ -213,9 +218,5 @@ public class DashboardView extends JPanel {
     public void load() {
         // Called when dashboard is shown - load real data from use cases
         // This would be called by NavigationController
-    }
-
-    public void updateStats(int projects, int assets, int scans, int critical, int high, int medium, int low) {
-        // Update stat cards
     }
 }

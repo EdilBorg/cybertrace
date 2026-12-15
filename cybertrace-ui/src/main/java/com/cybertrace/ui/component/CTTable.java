@@ -1,6 +1,7 @@
 package com.cybertrace.ui.component;
 
 import com.cybertrace.ui.theme.CTColors;
+import com.cybertrace.ui.theme.CTSpacing;
 import com.cybertrace.ui.theme.CTTypography;
 
 import javax.swing.*;

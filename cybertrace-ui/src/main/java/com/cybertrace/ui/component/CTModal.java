@@ -10,8 +10,6 @@ import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 
 public class CTModal extends JDialog {
-    private final JPanel contentPanel;
-    private final JPanel buttonPanel;
     private final Timer fadeTimer;
     private float opacity = 0f;
     private boolean fadingIn = true;
@@ -127,8 +125,8 @@ public class CTModal extends JDialog {
     }
 
     public void setContent(Component content) {
-        Container container = getContentPane().getComponent(0);
-        if (container instanceof JPanel panel) {
+        Component comp = getContentPane().getComponent(0);
+        if (comp instanceof JPanel panel) {
             Component oldContent = panel.getComponent(1);
             if (oldContent instanceof JComponent) {
                 panel.remove(oldContent);
@@ -140,8 +138,8 @@ public class CTModal extends JDialog {
     }
 
     public void addFooterAction(JButton button) {
-        Container container = getContentPane().getComponent(0);
-        if (container instanceof JPanel panel) {
+        Component comp = getContentPane().getComponent(0);
+        if (comp instanceof JPanel panel) {
             Component footer = panel.getComponent(2);
             if (footer instanceof JPanel footerPanel) {
                 footerPanel.add(button);
