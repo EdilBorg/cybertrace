@@ -82,9 +82,12 @@ public class SettingsView extends JPanel implements Refreshable {
         for (String id : List.of("vulnradar", "shodan", "guardr")) {
             ProviderEditor editor = new ProviderEditor(id, byId.get(id));
             editors.put(id, editor);
-            providersPanel.add(editor.card());
+            CTCard card = editor.card();
+            card.setMaximumSize(new Dimension(Integer.MAX_VALUE, card.getPreferredSize().height));
+            providersPanel.add(card);
             providersPanel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
         }
+        providersPanel.add(Box.createVerticalGlue());
         providersPanel.revalidate();
         providersPanel.repaint();
     }
@@ -220,7 +223,9 @@ public class SettingsView extends JPanel implements Refreshable {
         actions.add(copy);
         actions.add(openFolder);
         card.addContent(actions);
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, card.getPreferredSize().height));
         logsPanel.add(card);
+        logsPanel.add(Box.createVerticalGlue());
         logsPanel.revalidate();
         logsPanel.repaint();
     }
@@ -234,6 +239,7 @@ public class SettingsView extends JPanel implements Refreshable {
             card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_2));
         }
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, card.getPreferredSize().height));
         return card;
     }
 

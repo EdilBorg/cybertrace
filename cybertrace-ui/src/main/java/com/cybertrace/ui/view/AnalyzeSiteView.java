@@ -11,6 +11,8 @@ import com.cybertrace.ui.theme.CTTypography;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.time.Instant;
@@ -177,10 +179,8 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
         left.add(stepPanel, BorderLayout.CENTER);
         left.add(navigation, BorderLayout.SOUTH);
 
-        JPanel content = new JPanel(new BorderLayout(CTSpacing.SPACE_5, 0));
+        JPanel content = new ResponsiveSplit(left, rail);
         content.setOpaque(false);
-        content.add(left, BorderLayout.CENTER);
-        content.add(rail, BorderLayout.EAST);
 
         JScrollPane scroll = Ui.scroll(content);
         scroll.getViewport().setBackground(CTColors.BG_PRIMARY);
@@ -795,6 +795,49 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
             case "guardr" -> "Guardr";
             default -> id;
         };
+    }
+
+    private static final class ResponsiveSplit extends JPanel {
+        private final Component main;
+        private final Component side;
+        private boolean stacked;
+
+        ResponsiveSplit(Component main, Component side) {
+            this.main = main;
+            this.side = side;
+            setOpaque(false);
+            addComponentListener(new ComponentAdapter() {
+                @Override public void componentResized(ComponentEvent e) { relayout(); }
+            });
+            relayout();
+        }
+
+        private void relayout() {
+            boolean shouldStack = getWidth() > 0 && getWidth() < 980;
+            if (shouldStack == stacked && getComponentCount() == 2) return;
+            stacked = shouldStack;
+            removeAll();
+            if (stacked) {
+                setLayout(new GridBagLayout());
+                GridBagConstraints gbc = new GridBagConstraints();
+                gbc.gridx = 0;
+                gbc.weightx = 1;
+                gbc.fill = GridBagConstraints.BOTH;
+                gbc.gridy = 0;
+                gbc.weighty = 1;
+                add(main, gbc);
+                gbc.gridy = 1;
+                gbc.weighty = 0;
+                gbc.insets = new Insets(CTSpacing.SPACE_4, 0, 0, 0);
+                add(side, gbc);
+            } else {
+                setLayout(new BorderLayout(CTSpacing.SPACE_5, 0));
+                add(main, BorderLayout.CENTER);
+                add(side, BorderLayout.EAST);
+            }
+            revalidate();
+            repaint();
+        }
     }
 
     private static final int BOTTOM_GAP = CTSpacing.SPACE_4;

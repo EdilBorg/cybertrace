@@ -13,9 +13,9 @@ public class CTEmptyState extends JPanel {
     private final JPanel actionsPanel;
 
     public CTEmptyState(String iconName, String title, String description) {
-        setLayout(new GridBagLayout());
+        setLayout(new BorderLayout());
         setOpaque(false);
-        setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_8, CTSpacing.SPACE_6, CTSpacing.SPACE_8, CTSpacing.SPACE_6));
+        setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_10, CTSpacing.SPACE_6, CTSpacing.SPACE_8, CTSpacing.SPACE_6));
 
         JPanel content = new JPanel();
         content.setOpaque(false);
@@ -47,7 +47,7 @@ public class CTEmptyState extends JPanel {
         content.add(descriptionLabel);
         content.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
         content.add(actionsPanel);
-        add(content);
+        add(content, BorderLayout.NORTH);
     }
 
     private static String escape(String text) {

@@ -28,7 +28,6 @@ public class HistoryView extends JPanel implements Refreshable {
     private final DefaultTableModel model;
     private final CTTable table;
     private final CTTableContainer container;
-    private final JLabel countLabel;
     private final List<HistoryEntry> rows = new ArrayList<>();
 
     private HistoryUseCases historyUC;
@@ -39,7 +38,7 @@ public class HistoryView extends JPanel implements Refreshable {
         setBackground(CTColors.BG_PRIMARY);
         setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6));
 
-        filterBar = new CTFilterBar("Pesquisar por endpoint ou fornecedor");
+        filterBar = new CTFilterBar("Endpoint ou fornecedor");
         JComboBox<String> provider = filterBar.addFilter("Fornecedor", ALL, "VulnRadar", "Shodan", "Guardr");
         JComboBox<String> status = filterBar.addFilter("Estado", ALL, "Sucesso", "Erro 4xx", "Erro 5xx", "Rate limit");
         JComboBox<String> period = filterBar.addFilter("Período", "24 horas", "7 dias", "30 dias", "Tudo");
@@ -47,10 +46,7 @@ public class HistoryView extends JPanel implements Refreshable {
         CTButton export = new CTButton("Exportar", CTButton.Variant.SECONDARY);
         export.setIcon(CTIcon.load("upload", 16, CTColors.TEXT_SECONDARY));
         export.addActionListener(e -> exportCsv());
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, CTSpacing.SPACE_2, 0));
-        actions.setOpaque(false);
-        actions.add(export);
-        filterBar.add(actions, "right");
+        filterBar.addAction(export);
 
         model = new DefaultTableModel(new String[]{"Hora", "Fornecedor", "Operação", "Endpoint",
             "Duração", "Estado"}, 0) {
@@ -80,15 +76,9 @@ public class HistoryView extends JPanel implements Refreshable {
         container.setErrorState(new CTErrorState("Não foi possível carregar o histórico",
             "Verifique a base de dados local e tente novamente.", this::refresh));
 
-        countLabel = Ui.muted("0 operações");
-        JPanel header = new JPanel(new BorderLayout(0, CTSpacing.SPACE_2));
-        header.setOpaque(false);
-        header.add(filterBar, BorderLayout.NORTH);
-        header.add(countLabel, BorderLayout.SOUTH);
-
         JPanel body = new JPanel(new BorderLayout());
         body.setOpaque(false);
-        body.add(header, BorderLayout.NORTH);
+        body.add(filterBar, BorderLayout.NORTH);
         body.add(container, BorderLayout.CENTER);
         add(body, BorderLayout.CENTER);
 
@@ -150,7 +140,6 @@ public class HistoryView extends JPanel implements Refreshable {
                 entry.durationMs() + " ms", statusLabel(entry)});
         }
         filterBar.setCount(filtered.size(), "operação", "operações");
-        countLabel.setText(filtered.size() + (filtered.size() == 1 ? " operação" : " operações"));
         if (filtered.isEmpty()) container.showEmpty();
         else container.showTable();
     }

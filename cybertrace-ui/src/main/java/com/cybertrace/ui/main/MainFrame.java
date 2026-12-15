@@ -8,6 +8,7 @@ import com.cybertrace.ui.component.CTToast;
 import com.cybertrace.ui.controller.NavigationController;
 import com.cybertrace.ui.theme.CTColors;
 import com.cybertrace.ui.theme.CTTheme;
+import com.cybertrace.ui.theme.CTSpacing;
 import com.cybertrace.ui.view.*;
 
 import javax.swing.*;
@@ -27,6 +28,7 @@ public class MainFrame extends JFrame {
     private NavigationController navController;
     private JLabel pageTitle;
     private JLabel pageSubtitle;
+    private JPanel topBar;
     private CTButton refreshButton;
     private boolean compactLayout;
 
@@ -39,6 +41,7 @@ public class MainFrame extends JFrame {
         initViews(projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC);
         initTopBar();
         layoutComponents();
+        updateResponsiveLayout(getWidth());
         navController = new NavigationController(projectUC, assetUC, authUC, scanUC, findingUC,
             historyUC, reportUC, settingsUC, this);
         bindShortcuts();
@@ -133,43 +136,55 @@ public class MainFrame extends JFrame {
     }
 
     private void initTopBar() {
-        JPanel topBar = new JPanel(new BorderLayout());
+        topBar = new JPanel(new BorderLayout());
         topBar.setName("topBar");
         topBar.setBackground(CTColors.BG_PRIMARY);
-        topBar.setPreferredSize(new Dimension(0, 56));
 
         pageTitle = new JLabel();
+        pageTitle.setName("pageTitle");
         pageTitle.setFont(com.cybertrace.ui.theme.CTTypography.titlePage());
         pageTitle.setForeground(CTColors.TEXT_PRIMARY);
+        pageTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
         pageSubtitle = new JLabel();
+        pageSubtitle.setName("pageSubtitle");
         pageSubtitle.setFont(com.cybertrace.ui.theme.CTTypography.bodySm());
         pageSubtitle.setForeground(CTColors.TEXT_SECONDARY);
+        pageSubtitle.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JPanel text = new JPanel();
         text.setOpaque(false);
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
         text.add(pageTitle);
+        text.add(Box.createVerticalStrut(CTSpacing.SPACE_1));
         text.add(pageSubtitle);
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JPanel actions = new JPanel(new GridBagLayout());
         actions.setOpaque(false);
         refreshButton = new CTButton("Atualizar", CTIcon.load("refresh", 16, CTColors.TEXT_PRIMARY), CTButton.Variant.SECONDARY);
+        refreshButton.setName("refreshButton");
         refreshButton.setToolTipText("Atualizar os dados desta secção");
         refreshButton.addActionListener(e -> refreshCurrentView());
         actions.add(refreshButton);
+
+        FontMetrics titleMetrics = pageTitle.getFontMetrics(pageTitle.getFont());
+        FontMetrics subtitleMetrics = pageSubtitle.getFontMetrics(pageSubtitle.getFont());
+        int textHeight = titleMetrics.getHeight() + CTSpacing.SPACE_1 + subtitleMetrics.getHeight();
+        int topBarHeight = Math.max(CTSpacing.TOP_BAR_HEIGHT, textHeight + 2 * CTSpacing.SPACE_3);
+        topBar.setPreferredSize(new Dimension(0, topBarHeight));
+        topBar.setMinimumSize(new Dimension(0, topBarHeight));
 
         topBar.add(text, BorderLayout.CENTER);
         topBar.add(actions, BorderLayout.EAST);
         topBar.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 1, 0, CTColors.BORDER_SUBTLE),
-            BorderFactory.createEmptyBorder(4, 24, 4, 24)
+            BorderFactory.createEmptyBorder(CTSpacing.SPACE_3, CTSpacing.SPACE_6, CTSpacing.SPACE_3, CTSpacing.SPACE_6)
         ));
-        add(topBar, BorderLayout.NORTH);
     }
 
     private void layoutComponents() {
         JPanel content = new JPanel(new BorderLayout());
         content.setBackground(CTColors.BG_PRIMARY);
+        content.add(topBar, BorderLayout.NORTH);
         content.add(cardPanel, BorderLayout.CENTER);
         cardPanel.setBackground(CTColors.BG_PRIMARY);
         add(sidebar, BorderLayout.WEST);
@@ -221,18 +236,19 @@ public class MainFrame extends JFrame {
     }
 
     private void updateResponsiveLayout(int width) {
+        if (topBar == null || sidebar == null) return;
         boolean compact = width < 1100;
         if (compact != compactLayout) {
             compactLayout = compact;
             sidebar.setCollapsed(compact);
             revalidate();
         }
-        int padding = compact ? 16 : 24;
-        JPanel topBar = (JPanel) getContentPane().getComponent(0);
+        pageSubtitle.setVisible(!compact);
         topBar.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 1, 0, CTColors.BORDER_SUBTLE),
-            BorderFactory.createEmptyBorder(8, padding, 8, padding)
+            BorderFactory.createEmptyBorder(CTSpacing.SPACE_3, CTSpacing.SPACE_6, CTSpacing.SPACE_3, CTSpacing.SPACE_6)
         ));
+        topBar.revalidate();
     }
 
     public JPanel getView(String viewId) { return views.get(viewId); }

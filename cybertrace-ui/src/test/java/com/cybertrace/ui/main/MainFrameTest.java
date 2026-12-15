@@ -69,6 +69,46 @@ class MainFrameTest {
     }
 
     @Test
+    void topBar_heightFitsTypographyAndCentersRefreshAction() throws Exception {
+        MainFrame frame = createFrame();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                frame.setSize(1280, 800);
+                layout(frame.getContentPane());
+            });
+
+            JPanel topBar = findComponentByName(frame.getContentPane(), "topBar", JPanel.class);
+            JLabel title = findComponentByName(frame.getContentPane(), "pageTitle", JLabel.class);
+            JLabel subtitle = findComponentByName(frame.getContentPane(), "pageSubtitle", JLabel.class);
+            JButton refresh = findComponentByName(frame.getContentPane(), "refreshButton", JButton.class);
+            assertNotNull(topBar);
+            assertNotNull(title);
+            assertNotNull(subtitle);
+            assertNotNull(refresh);
+
+            int required = title.getPreferredSize().height + subtitle.getPreferredSize().height + 2 * 12;
+            assertTrue(topBar.getPreferredSize().height >= required,
+                "top bar height must be derived from title, subtitle and padding");
+            assertTrue(topBar.getHeight() >= topBar.getPreferredSize().height,
+                "laid out top bar must not be shorter than its calculated height");
+
+            int titleTop = yIn(topBar, title);
+            int subtitleTop = yIn(topBar, subtitle);
+            assertTrue(titleTop >= 12, "title must not touch the top edge");
+            assertTrue(subtitleTop >= titleTop + title.getHeight(),
+                "subtitle must not overlap the title");
+            assertTrue(yIn(topBar, refresh) + refresh.getHeight() <= topBar.getHeight(),
+                "refresh action must stay inside the top bar");
+
+            int refreshCenter = yIn(topBar, refresh) + refresh.getHeight() / 2;
+            assertTrue(Math.abs(refreshCenter - topBar.getHeight() / 2) <= 2,
+                "refresh action must be vertically centered");
+        } finally {
+            SwingUtilities.invokeAndWait(frame::dispose);
+        }
+    }
+
+    @Test
     void frame_canBeShownAndResized() throws Exception {
         MainFrame frame = createFrame();
         try {
@@ -97,5 +137,29 @@ class MainFrameTest {
             }
         }
         return null;
+    }
+
+    private static <T> T findComponentByName(Container root, String name, Class<T> type) {
+        for (Component child : root.getComponents()) {
+            if (type.isInstance(child) && name.equals(child.getName())) {
+                return type.cast(child);
+            }
+            if (child instanceof Container container) {
+                T found = findComponentByName(container, name, type);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static int yIn(Container root, Component component) {
+        return SwingUtilities.convertPoint(component, 0, 0, root).y;
+    }
+
+    private static void layout(Container container) {
+        container.doLayout();
+        for (Component child : container.getComponents()) {
+            if (child instanceof Container nested) layout(nested);
+        }
     }
 }

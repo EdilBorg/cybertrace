@@ -27,7 +27,6 @@ public class ReportsView extends JPanel implements Refreshable {
     private final DefaultTableModel model;
     private final CTTable table;
     private final CTTableContainer container;
-    private final JLabel countLabel;
     private final List<Report> rows = new ArrayList<>();
 
     private ReportUseCases reportUC;
@@ -39,17 +38,14 @@ public class ReportsView extends JPanel implements Refreshable {
         setBackground(CTColors.BG_PRIMARY);
         setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6));
 
-        filterBar = new CTFilterBar("Pesquisar por nome do relatório");
+        filterBar = new CTFilterBar("Nome do relatório");
         JComboBox<String> format = filterBar.addFilter("Formato", ALL, "PDF", "HTML", "JSON", "SARIF");
         JComboBox<String> period = filterBar.addFilter("Período", "Tudo", "24 horas", "7 dias", "30 dias");
 
         CTButton generate = new CTButton("Gerar Relatório", CTButton.Variant.PRIMARY);
         generate.setIcon(CTIcon.load("file-text", 16, Color.WHITE));
         generate.addActionListener(e -> openWizard());
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, CTSpacing.SPACE_2, 0));
-        actions.setOpaque(false);
-        actions.add(generate);
-        filterBar.add(actions, "right");
+        filterBar.addAction(generate);
 
         model = new DefaultTableModel(new String[]{"Nome", "Formato", "Tamanho", "Gerado", "Autor", "Ações"}, 0) {
             @Override public boolean isCellEditable(int row, int column) { return false; }
@@ -79,15 +75,9 @@ public class ReportsView extends JPanel implements Refreshable {
         container.setErrorState(new CTErrorState("Não foi possível carregar os relatórios",
             "Verifique os ficheiros e a base de dados local.", this::refresh));
 
-        countLabel = Ui.muted("0 relatórios");
-        JPanel header = new JPanel(new BorderLayout(0, CTSpacing.SPACE_2));
-        header.setOpaque(false);
-        header.add(filterBar, BorderLayout.NORTH);
-        header.add(countLabel, BorderLayout.SOUTH);
-
         JPanel body = new JPanel(new BorderLayout());
         body.setOpaque(false);
-        body.add(header, BorderLayout.NORTH);
+        body.add(filterBar, BorderLayout.NORTH);
         body.add(container, BorderLayout.CENTER);
         add(body, BorderLayout.CENTER);
 
@@ -142,7 +132,6 @@ public class ReportsView extends JPanel implements Refreshable {
                 report.generatedBy() == null ? "—" : report.generatedBy(), ""});
         }
         filterBar.setCount(filtered.size(), "relatório", "relatórios");
-        countLabel.setText(filtered.size() + (filtered.size() == 1 ? " relatório" : " relatórios"));
         if (filtered.isEmpty()) container.showEmpty();
         else container.showTable();
     }

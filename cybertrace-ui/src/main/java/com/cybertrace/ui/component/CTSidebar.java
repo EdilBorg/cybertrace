@@ -18,6 +18,7 @@ import java.util.function.Consumer;
 public class CTSidebar extends JPanel {
     private final List<SidebarItem> items = new ArrayList<>();
     private final JPanel itemsPanel;
+    private final JPanel brandPanel;
     private final JLabel brandName;
     private final JLabel brandCaption;
     private final JLabel monogram;
@@ -38,10 +39,10 @@ public class CTSidebar extends JPanel {
         setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, CTColors.BORDER_SUBTLE));
         setFocusable(true);
 
-        JPanel brand = new JPanel(new BorderLayout(CTSpacing.SPACE_2, 0));
-        brand.setOpaque(false);
-        brand.setPreferredSize(new Dimension(0, 56));
-        brand.setBorder(BorderFactory.createEmptyBorder(0, CTSpacing.SPACE_4, 0, CTSpacing.SPACE_2));
+        brandPanel = new JPanel(new BorderLayout(CTSpacing.SPACE_2, 0));
+        brandPanel.setOpaque(false);
+        brandPanel.setPreferredSize(new Dimension(0, 56));
+        brandPanel.setBorder(BorderFactory.createEmptyBorder(0, CTSpacing.SPACE_4, 0, CTSpacing.SPACE_2));
 
         monogram = new JLabel("CT", SwingConstants.CENTER) {
             @Override protected void paintComponent(Graphics g) {
@@ -61,20 +62,29 @@ public class CTSidebar extends JPanel {
         brandName = new JLabel("CyberTrace");
         brandName.setFont(CTTypography.headingMd());
         brandName.setForeground(CTColors.TEXT_PRIMARY);
-        brandCaption = new JLabel("Security Console");
+        brandCaption = new JLabel("Análise passiva");
         brandCaption.setFont(CTTypography.caption());
         brandCaption.setForeground(CTColors.TEXT_SECONDARY);
 
+        brandName.setAlignmentX(Component.LEFT_ALIGNMENT);
+        brandCaption.setAlignmentX(Component.LEFT_ALIGNMENT);
         JPanel brandText = new JPanel();
         brandText.setOpaque(false);
         brandText.setLayout(new BoxLayout(brandText, BoxLayout.Y_AXIS));
         brandText.add(brandName);
         brandText.add(brandCaption);
 
-        JPanel brandLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+        JPanel brandLeft = new JPanel(new GridBagLayout());
         brandLeft.setOpaque(false);
-        brandLeft.add(monogram);
-        brandLeft.add(brandText);
+        GridBagConstraints brandGbc = new GridBagConstraints();
+        brandGbc.gridy = 0;
+        brandGbc.anchor = GridBagConstraints.CENTER;
+        brandGbc.insets = new Insets(0, 0, 0, CTSpacing.SPACE_2);
+        brandLeft.add(monogram, brandGbc);
+        brandGbc.gridx = 1;
+        brandGbc.insets = new Insets(0, 0, 0, 0);
+        brandGbc.anchor = GridBagConstraints.WEST;
+        brandLeft.add(brandText, brandGbc);
 
         collapseButton = new JButton(CTIcon.load("collapse", 14, CTColors.TEXT_SECONDARY));
         collapseButton.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
@@ -84,9 +94,9 @@ public class CTSidebar extends JPanel {
         collapseButton.getAccessibleContext().setAccessibleName("Colapsar navegação");
         collapseButton.addActionListener(e -> setCollapsed(!collapsed));
 
-        brand.add(brandLeft, BorderLayout.WEST);
-        brand.add(collapseButton, BorderLayout.EAST);
-        add(brand, BorderLayout.NORTH);
+        brandPanel.add(brandLeft, BorderLayout.WEST);
+        brandPanel.add(collapseButton, BorderLayout.EAST);
+        add(brandPanel, BorderLayout.NORTH);
 
         itemsPanel = new JPanel();
         itemsPanel.setLayout(new BoxLayout(itemsPanel, BoxLayout.Y_AXIS));
@@ -123,6 +133,9 @@ public class CTSidebar extends JPanel {
     public void setCollapsed(boolean collapsed) {
         this.collapsed = collapsed;
         setPreferredSize(new Dimension(collapsed ? collapsedWidth : expandedWidth, 0));
+        brandPanel.setBorder(BorderFactory.createEmptyBorder(0,
+            collapsed ? CTSpacing.SPACE_1 + 2 : CTSpacing.SPACE_4, 0,
+            collapsed ? CTSpacing.SPACE_1 : CTSpacing.SPACE_2));
         brandName.setVisible(!collapsed);
         brandCaption.setVisible(!collapsed);
         footerLabel.setVisible(!collapsed);

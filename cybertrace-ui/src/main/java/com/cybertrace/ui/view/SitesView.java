@@ -34,7 +34,6 @@ public class SitesView extends JPanel implements Refreshable {
     private final CTButton analyzeSelected;
     private final CTButton exportSelected;
     private final CTButton deleteSelected;
-    private final JLabel footerLabel;
     private final JLabel pageLabel;
     private final CTButton previousPage;
     private final CTButton nextPage;
@@ -55,17 +54,14 @@ public class SitesView extends JPanel implements Refreshable {
         setBackground(CTColors.BG_PRIMARY);
         setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6));
 
-        filterBar = new CTFilterBar("Pesquisar por domínio, URL ou nome");
+        filterBar = new CTFilterBar("Domínio, URL ou nome");
         JComboBox<String> authFilter = filterBar.addFilter("Autorização", ALL, "Válida", "Expirada", "Sem autorização");
         JComboBox<String> typeFilter = filterBar.addFilter("Tipo", ALL, "URL", "Domínio", "IP");
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, CTSpacing.SPACE_2, 0));
-        actions.setOpaque(false);
         CTButton add = new CTButton("Adicionar Website", CTButton.Variant.PRIMARY);
         add.setIcon(CTIcon.load("plus", 16, Color.WHITE));
         add.addActionListener(e -> openAddDialog());
-        actions.add(add);
-        filterBar.add(actions, "right");
+        filterBar.addAction(add);
 
         model = new DefaultTableModel(new String[]{"", "Domínio", "URL principal", "Última análise",
             "Autorização", "Scans", "Findings", "Ações"}, 0) {
@@ -127,7 +123,6 @@ public class SitesView extends JPanel implements Refreshable {
         bulkBar.add(exportSelected);
         bulkBar.add(deleteSelected);
 
-        footerLabel = Ui.muted("0 websites");
         pageLabel = Ui.muted("Página 1");
         previousPage = new CTButton("Anterior", CTButton.Variant.GHOST);
         previousPage.setButtonSize(CTButton.Size.COMPACT);
@@ -137,8 +132,6 @@ public class SitesView extends JPanel implements Refreshable {
         nextPage.addActionListener(e -> { if ((page + 1) * PAGE_SIZE < rows.size()) { page++; applyFilters(); } });
         JPanel pagination = new JPanel(new FlowLayout(FlowLayout.RIGHT, CTSpacing.SPACE_2, 0));
         pagination.setOpaque(false);
-        pagination.add(footerLabel);
-        pagination.add(Box.createHorizontalStrut(CTSpacing.SPACE_2));
         pagination.add(previousPage);
         pagination.add(pageLabel);
         pagination.add(nextPage);
@@ -226,8 +219,8 @@ public class SitesView extends JPanel implements Refreshable {
                 row.authorization, String.valueOf(row.scans), String.valueOf(row.findings), ""});
         }
         filterBar.setCount(filtered.size(), "website", "websites");
-        footerLabel.setText(filtered.size() + (filtered.size() == 1 ? " website" : " websites"));
-        pageLabel.setText("Página " + (page + 1));
+        int pageCount = Math.max(1, (int) Math.ceil(filtered.size() / (double) PAGE_SIZE));
+        pageLabel.setText("Página " + (page + 1) + " de " + pageCount);
         previousPage.setEnabled(page > 0);
         nextPage.setEnabled(to < filtered.size());
         if (filtered.isEmpty()) {

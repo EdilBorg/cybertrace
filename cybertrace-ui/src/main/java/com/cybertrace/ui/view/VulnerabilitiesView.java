@@ -28,7 +28,6 @@ public class VulnerabilitiesView extends JPanel implements Refreshable {
     private final DefaultTableModel model;
     private final CTTable table;
     private final CTTableContainer container;
-    private final JLabel countLabel;
     private final List<VulnerabilityRow> rows = new ArrayList<>();
 
     private FindingUseCases findingUC;
@@ -41,7 +40,7 @@ public class VulnerabilitiesView extends JPanel implements Refreshable {
         setBackground(CTColors.BG_PRIMARY);
         setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6, CTSpacing.SPACE_6));
 
-        filterBar = new CTFilterBar("Pesquisar por título, ativo ou CWE");
+        filterBar = new CTFilterBar("Título, ativo ou CWE");
         JComboBox<String> severity = filterBar.addFilter("Severidade", ALL, "Crítica", "Alta", "Média", "Baixa", "Info");
         JComboBox<String> status = filterBar.addFilter("Estado", ALL, "Novo", "Em investigação", "Confirmado",
             "Falso positivo", "Corrigido", "Regressão");
@@ -50,10 +49,7 @@ public class VulnerabilitiesView extends JPanel implements Refreshable {
         CTButton export = new CTButton("Exportar", CTButton.Variant.SECONDARY);
         export.setIcon(CTIcon.load("upload", 16, CTColors.TEXT_SECONDARY));
         export.addActionListener(e -> exportCsv());
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, CTSpacing.SPACE_2, 0));
-        actions.setOpaque(false);
-        actions.add(export);
-        filterBar.add(actions, "right");
+        filterBar.addAction(export);
 
         model = new DefaultTableModel(new String[]{"Severidade", "Título", "Ativo", "Origem", "Confiança",
             "1ª Deteção", "Estado", "Ações"}, 0) {
@@ -81,19 +77,9 @@ public class VulnerabilitiesView extends JPanel implements Refreshable {
         container.setErrorState(new CTErrorState("Não foi possível carregar as vulnerabilidades",
             "Verifique a base de dados local e tente novamente.", this::refresh));
 
-        countLabel = Ui.muted("0 findings");
-
-        JPanel header = new JPanel(new BorderLayout(0, CTSpacing.SPACE_2));
-        header.setOpaque(false);
-        header.add(filterBar, BorderLayout.NORTH);
-        JPanel headerBottom = new JPanel(new BorderLayout());
-        headerBottom.setOpaque(false);
-        headerBottom.add(countLabel, BorderLayout.WEST);
-        header.add(headerBottom, BorderLayout.SOUTH);
-
         JPanel body = new JPanel(new BorderLayout());
         body.setOpaque(false);
-        body.add(header, BorderLayout.NORTH);
+        body.add(filterBar, BorderLayout.NORTH);
         body.add(container, BorderLayout.CENTER);
         add(body, BorderLayout.CENTER);
 
@@ -166,7 +152,6 @@ public class VulnerabilitiesView extends JPanel implements Refreshable {
                 statusLabel(row.finding.status()), ""});
         }
         filterBar.setCount(filtered.size(), "finding", "findings");
-        countLabel.setText(filtered.size() + (filtered.size() == 1 ? " finding" : " findings"));
         if (filtered.isEmpty()) container.showEmpty();
         else container.showTable();
     }
