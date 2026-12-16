@@ -34,11 +34,12 @@ public class MainFrame extends JFrame {
 
     public MainFrame(ProjectUseCases projectUC, AssetUseCases assetUC, AuthorizationUseCases authUC,
                      ScanUseCases scanUC, FindingUseCases findingUC, HistoryUseCases historyUC,
-                     ReportUseCases reportUC, SettingsUseCases settingsUC) {
+                     ReportUseCases reportUC, SettingsUseCases settingsUC,
+                     com.cybertrace.core.port.CredentialStore credentialStore) {
         initFrame();
         initSections();
         initSidebar();
-        initViews(projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC);
+        initViews(projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC, credentialStore);
         initTopBar();
         layoutComponents();
         updateResponsiveLayout(getWidth());
@@ -96,7 +97,8 @@ public class MainFrame extends JFrame {
 
     private void initViews(ProjectUseCases projectUC, AssetUseCases assetUC, AuthorizationUseCases authUC,
                            ScanUseCases scanUC, FindingUseCases findingUC, HistoryUseCases historyUC,
-                           ReportUseCases reportUC, SettingsUseCases settingsUC) {
+                           ReportUseCases reportUC, SettingsUseCases settingsUC,
+                           com.cybertrace.core.port.CredentialStore credentialStore) {
         DashboardView dashboard = new DashboardView();
         dashboard.bind(projectUC, assetUC, scanUC, findingUC, historyUC, settingsUC);
         dashboard.setNavigator(this::handleNavigation);
@@ -127,7 +129,7 @@ public class MainFrame extends JFrame {
         views.put("reports", reports);
 
         SettingsView settings = new SettingsView();
-        settings.bind(settingsUC);
+        settings.bind(settingsUC, credentialStore);
         views.put("settings", settings);
 
         for (Map.Entry<String, JPanel> entry : views.entrySet()) {

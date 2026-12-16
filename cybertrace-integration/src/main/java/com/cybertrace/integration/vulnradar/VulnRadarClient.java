@@ -48,11 +48,12 @@ public class VulnRadarClient implements ProviderClient {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 String apiKey = getApiKey(config);
+                // Use a read-only account info endpoint for connection testing
                 HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(BASE_URL + "scan"))
+                    .uri(URI.create(BASE_URL + "account"))
                     .header("Authorization", "Bearer " + apiKey)
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                    .GET()
                     .timeout(Duration.ofSeconds(10))
                     .build();
 
@@ -63,7 +64,8 @@ public class VulnRadarClient implements ProviderClient {
                 } else if (response.statusCode() == 429) {
                     return new ProviderClient.ProviderTestResult(false, "Rate limited", 0);
                 } else if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                    return new ProviderClient.ProviderTestResult(true, "Connected", 25); // Default quota
+                    var account = MAPPER.readValue(response.body(), AccountInfo.class);
+                    return new ProviderClient.ProviderTestResult(true, "Connected: " + account.plan(), account.quota().remaining());
                 } else {
                     return new ProviderClient.ProviderTestResult(false, "HTTP " + response.statusCode(), 0);
                 }
@@ -312,4 +314,8 @@ public class VulnRadarClient implements ProviderClient {
         String category, String cweId, String cvssVector, String evidence,
         List<String> fixSteps, List<String> references
     ) {}
+
+    // Account info DTOs for connection testing
+    private record AccountInfo(String plan, QuotaInfo quota) {}
+    private record QuotaInfo(int used, int remaining, int limit) {}
 }

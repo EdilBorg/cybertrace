@@ -13,17 +13,20 @@ public class FindingCorrelatorImpl implements FindingCorrelator {
 
         // Group findings by normalized key
         Map<String, List<Finding>> groups = findings.stream()
-            .filter(f -> f.status() != Finding.FindingStatus.FALSE_POSITIVE)
+            .filter(f -> f.confidence() != Finding.Confidence.FALSE_POSITIVE)
             .collect(Collectors.groupingBy(this::normalizedKey));
 
         for (Map.Entry<String, List<Finding>> entry : groups.entrySet()) {
             List<Finding> group = entry.getValue();
             if (group.size() <= 1) continue;
 
-            // Sort by confidence (HIGH first), then by severity
+            // Sort by confidence (HIGH first), then by severity (CRITICAL first)
+            // Enum ordinals: Confidence(HIGH=0, MEDIUM=1, LOW=2, FALSE_POSITIVE=3)
+            // Enum ordinals: Severity(CRITICAL=0, HIGH=1, MEDIUM=2, LOW=3, INFO=4)
+            // Natural order puts HIGH/CRITICAL first
             group.sort(Comparator
-                .comparing((Finding f) -> f.confidence().ordinal(), Comparator.reverseOrder())
-                .thenComparing(f -> f.severity().ordinal(), Comparator.reverseOrder())
+                .comparing((Finding f) -> f.confidence().ordinal())
+                .thenComparing(f -> f.severity().ordinal())
             );
 
             Finding primary = group.get(0);
@@ -37,7 +40,6 @@ public class FindingCorrelatorImpl implements FindingCorrelator {
 
     private String normalizedKey(Finding finding) {
         StringBuilder key = new StringBuilder();
-        key.append(finding.severity().name()).append("|");
         key.append(normalizeTitle(finding.title())).append("|");
         key.append(finding.category() != null ? finding.category() : "").append("|");
         if (finding.cweId() != null) {

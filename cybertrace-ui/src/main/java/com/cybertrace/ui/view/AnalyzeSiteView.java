@@ -165,7 +165,7 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
     private JPanel buildInputCard() {
         JPanel content = Ui.column();
         
-        CTCard targetCard = card("Website a analisar", "Apenas websites HTTPS públicos.");
+        CTCard targetCard = card("Website a analisar", "Insira a URL do website a ser analisado.");
         targetCard.setContentLayout(new BoxLayout(targetCard.getContentPanel(), BoxLayout.Y_AXIS));
         targetCard.addContent(urlField);
         targetCard.addContent(Box.createVerticalStrut(CTSpacing.SPACE_3));
@@ -222,6 +222,20 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
         progressRows.setLayout(new BoxLayout(progressRows, BoxLayout.Y_AXIS));
         progressRows.setOpaque(false);
         card.addContent(progressRows);
+        
+        // Back button row
+        JPanel backRow = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+        backRow.setOpaque(false);
+        CTButton backButton = new CTButton("Voltar", CTButton.Variant.SECONDARY);
+        backButton.setButtonSize(CTButton.Size.COMPACT);
+        backButton.addActionListener(e -> {
+            running = false;
+            cardLayout.show(cardPanel, "input");
+            startButton.setEnabled(true);
+        });
+        backRow.add(backButton);
+        card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_3));
+        card.addContent(backRow);
         
         content.add(card);
         content.add(Box.createVerticalGlue());
@@ -287,23 +301,31 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
         String value = urlField.getText();
         
         var validation = targetValidator.validate(value);
-        boolean https = value != null && value.toLowerCase(Locale.ROOT).startsWith("https://");
-        boolean publicTarget = validation != null && validation.valid();
+        boolean validUrl = validation != null && validation.valid();
         boolean attested = attestationCheck.isSelected();
+        List<String> selected = selectedProviders();
         
-        validationPanel.add(check("URL HTTPS válido", https));
-        validationPanel.add(check("Alvo público permitido", publicTarget));
+        validationPanel.add(check("URL válida (HTTP/HTTPS)", validUrl));
         validationPanel.add(check("Autorização atestada", attested));
+        validationPanel.add(check(selected.isEmpty() ? "Nenhum fornecedor selecionado" : selected.size() + " fornecedor(es) selecionado(s)", !selected.isEmpty()));
         
-        if (https && !publicTarget) {
-            urlField.setError("O alvo deve ser público. Endereços locais ou privados são bloqueados.");
+        if (!validUrl && value != null && !value.isBlank()) {
+            urlField.setError(validation.errorMessage() != null ? validation.errorMessage() : "URL inválida.");
         } else {
             urlField.clearError();
         }
         
-        boolean canStart = https && publicTarget && attested && !selectedProviders().isEmpty() && !running;
+        boolean canStart = validUrl && attested && !running;
         startButton.setEnabled(canStart);
-        startButton.setToolTipText(canStart ? null : "Preencha todos os requisitos para iniciar.");
+        if (canStart) {
+            startButton.setToolTipText(selected.isEmpty() ? "Nenhum fornecedor configurado — será exibida uma mensagem ao iniciar" : null);
+        } else if (!validUrl) {
+            startButton.setToolTipText("URL inválida.");
+        } else if (!attested) {
+            startButton.setToolTipText("É necessário atestar a autorização.");
+        } else {
+            startButton.setToolTipText("Preencha todos os requisitos para iniciar.");
+        }
         
         revalidate();
         repaint();
@@ -384,9 +406,31 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
     private void startScan() {
         if (running || scanUC == null) return;
         List<String> providers = selectedProviders();
-        if (providers.isEmpty()) return;
         ScanProfile profile = profileCombo.getSelectedItem() instanceof ScanProfile selected
             ? selected : ScanProfile.STANDARD;
+        
+        if (providers.isEmpty()) {
+            // No providers configured - show message and offer navigation to Settings
+            cardLayout.show(cardPanel, "progress");
+            progressTitle.setText("Nenhum fornecedor configurado");
+            progressMessage.setText("Não há fornecedores de análise configurados e ativados. Configure pelo menos um fornecedor em Configurações para prosseguir.");
+            progressRows.removeAll();
+            
+            JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+            actionRow.setOpaque(false);
+            CTButton settingsButton = new CTButton("Abrir Configurações", CTButton.Variant.PRIMARY);
+            settingsButton.setButtonSize(CTButton.Size.COMPACT);
+            settingsButton.addActionListener(e -> {
+                navigator.accept("settings");
+                cardLayout.show(cardPanel, "input");
+            });
+            actionRow.add(settingsButton);
+            progressRows.add(actionRow);
+            progressRows.revalidate();
+            progressRows.repaint();
+            startButton.setEnabled(true);
+            return;
+        }
         
         running = true;
         cardLayout.show(cardPanel, "progress");
@@ -447,6 +491,7 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
             row.setDetail("Nenhuma resposta obtida.");
         }
         startButton.setEnabled(true);
+        // Back button is already visible in progress card
     }
 
     private void loadResults() {
@@ -487,22 +532,6 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
             java.net.URI left = java.net.URI.create(a);
             java.net.URI right = java.net.URI.create(b);
             return left.getHost() != null && left.getHost().equalsIgnoreCase(right.getHost());
-        } catch (RuntimeException ex) {
-            return false;
-        }
-    }
-
-    private static boolean isValidHttpsUrl(String value) {
-        if (value == null) return false;
-        try {
-            java.net.URI uri = java.net.URI.create(value);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) return false;
-            String host = uri.getHost().toLowerCase(Locale.ROOT);
-            if (host.equals("localhost") || host.endsWith(".localhost") || host.equals("::1")) return false;
-            if (host.matches("^(127|10|0|169\\.254)\\..*")) return false;
-            if (host.matches("^192\\.168\\..*")) return false;
-            if (host.matches("^172\\.(1[6-9]|2[0-9]|3[01])\\..*")) return false;
-            return !host.contains(" ");
         } catch (RuntimeException ex) {
             return false;
         }

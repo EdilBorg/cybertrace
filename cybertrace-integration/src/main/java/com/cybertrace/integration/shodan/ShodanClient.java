@@ -62,9 +62,15 @@ public class ShodanClient implements ProviderClient {
 
                 if (response.statusCode() == 401) {
                     return new ProviderClient.ProviderTestResult(false, "Invalid API key", 0);
+                } else if (response.statusCode() == 403) {
+                    return new ProviderClient.ProviderTestResult(false, "Access forbidden - check subscription permissions", 0);
+                } else if (response.statusCode() == 429) {
+                    return new ProviderClient.ProviderTestResult(false, "Rate limited", 0);
                 } else if (response.statusCode() >= 200 && response.statusCode() < 300) {
                     var info = MAPPER.readValue(response.body(), ShodanInfo.class);
                     return new ProviderClient.ProviderTestResult(true, "Connected", info.queryCredits());
+                } else if (response.statusCode() >= 500) {
+                    return new ProviderClient.ProviderTestResult(false, "Shodan service unavailable (HTTP " + response.statusCode() + ")", 0);
                 } else {
                     return new ProviderClient.ProviderTestResult(false, "HTTP " + response.statusCode(), 0);
                 }
@@ -108,6 +114,8 @@ public class ShodanClient implements ProviderClient {
                     );
                 } else if (response.statusCode() == 401) {
                     throw new RuntimeException(new ProviderException(ProviderException.Code.UNAUTHORIZED, "Invalid API key"));
+                } else if (response.statusCode() == 403) {
+                    throw new RuntimeException(new ProviderException(ProviderException.Code.PROVIDER_ERROR, "Access forbidden - subscription does not include host lookups"));
                 } else if (response.statusCode() == 429) {
                     throw new RuntimeException(new ProviderException(ProviderException.Code.QUOTA_EXCEEDED, "Rate limited"));
                 } else if (response.statusCode() >= 400) {
@@ -147,7 +155,53 @@ public class ShodanClient implements ProviderClient {
 
     @Override
     public ProviderClient.ProviderScanResult getResult(ProviderConfig config, String providerScanId) {
-        return startScan(config, "", null, ScanProfile.STANDARD).join();
+        try {
+            // Extract IP from providerScanId (format: "shodan-<ip>")
+            String ip = providerScanId.startsWith("shodan-") ? providerScanId.substring(7) : providerScanId;
+            String apiKey = getApiKey(config);
+
+            HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(BASE_URL + "/shodan/host/" + ip + "?key=" + apiKey))
+                .GET()
+                .timeout(Duration.ofSeconds(30))
+                .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+            if (response.statusCode() == 404) {
+                return new ProviderClient.ProviderScanResult(
+                    providerScanId,
+                    ProviderClient.ScanStatus.COMPLETED,
+                    List.of(),
+                    null,
+                    Duration.ZERO
+                );
+            } else if (response.statusCode() == 401) {
+                throw new RuntimeException(new ProviderException(ProviderException.Code.UNAUTHORIZED, "Invalid API key"));
+            } else if (response.statusCode() == 403) {
+                throw new RuntimeException(new ProviderException(ProviderException.Code.PROVIDER_ERROR, "Access forbidden - subscription does not include host lookups"));
+            } else if (response.statusCode() == 429) {
+                throw new RuntimeException(new ProviderException(ProviderException.Code.QUOTA_EXCEEDED, "Rate limited"));
+            } else if (response.statusCode() >= 400) {
+                throw new RuntimeException(new ProviderException(ProviderException.Code.PROVIDER_ERROR, "HTTP " + response.statusCode()));
+            }
+
+            ShodanHostResponse hostResponse;
+            try {
+                hostResponse = MAPPER.readValue(response.body(), ShodanHostResponse.class);
+            } catch (IOException e) {
+                throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to parse response: " + e.getMessage(), e));
+            }
+
+            return buildScanResult(hostResponse);
+        } catch (IOException | InterruptedException e) {
+            throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Network error: " + e.getMessage(), e));
+        } catch (Exception e) {
+            if (e instanceof RuntimeException && e.getCause() instanceof ProviderException) {
+                throw e;
+            }
+            throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Shodan lookup failed: " + e.getMessage(), e));
+        }
     }
 
     @Override

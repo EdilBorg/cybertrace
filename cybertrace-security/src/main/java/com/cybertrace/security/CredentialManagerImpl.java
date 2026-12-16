@@ -13,7 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.security.spec.KeySpec;
 import java.util.Base64;
-import java.util.HexFormat;
 
 public class CredentialManagerImpl implements CredentialStore {
     private static final String KEYSTORE_PATH_PROP = "cybertrace.keystore.path";
@@ -27,19 +26,30 @@ public class CredentialManagerImpl implements CredentialStore {
     private static final String KEY_ALIAS_PREFIX = "provider:";
 
     private final java.security.KeyStore keyStore;
-    private final SecretKey masterKey;
+    private SecretKey masterKey;
+    private final java.nio.file.Path keyStorePath;
+    private final java.nio.file.Path saltPath;
+    private final char[] keyStorePassword;
+
+    private static final char[] DEFAULT_KEYSTORE_PASSWORD = "cybertrace-keystore-default".toCharArray();
 
     public CredentialManagerImpl(String keyStorePath, char[] masterPassword) {
         try {
-            this.keyStore = loadOrCreateKeyStore(keyStorePath, masterPassword);
-            this.masterKey = deriveMasterKey(masterPassword, getOrCreateSalt(keyStorePath));
+            this.keyStorePath = java.nio.file.Paths.get(keyStorePath).toAbsolutePath().normalize();
+            this.saltPath = this.keyStorePath.resolveSibling(this.keyStorePath.getFileName() + ".salt");
+            // Use default keystore password if master password is empty (JCEKS requires non-empty password)
+            this.keyStorePassword = (masterPassword == null || masterPassword.length == 0) 
+                ? DEFAULT_KEYSTORE_PASSWORD.clone() 
+                : masterPassword.clone();
+            this.keyStore = loadOrCreateKeyStore(this.keyStorePath.toString(), this.keyStorePassword);
+            this.masterKey = deriveMasterKey(masterPassword, getOrCreateSalt(this.saltPath.toString()));
         } catch (Exception e) {
             throw new CredentialException(CredentialException.Code.KEYSTORE_ERROR, "Failed to initialize credential manager", e);
         }
     }
 
     private java.security.KeyStore loadOrCreateKeyStore(String path, char[] password) throws Exception {
-        java.security.KeyStore ks = java.security.KeyStore.getInstance("PKCS12");
+        java.security.KeyStore ks = java.security.KeyStore.getInstance("JCEKS");
         java.io.File file = new java.io.File(path);
         file.getParentFile().mkdirs();
 
@@ -56,8 +66,8 @@ public class CredentialManagerImpl implements CredentialStore {
         return ks;
     }
 
-    private byte[] getOrCreateSalt(String keyStorePath) throws Exception {
-        java.io.File saltFile = new java.io.File(keyStorePath + ".salt");
+    private byte[] getOrCreateSalt(String saltFilePath) throws Exception {
+        java.io.File saltFile = new java.io.File(saltFilePath);
         if (saltFile.exists()) {
             return java.nio.file.Files.readAllBytes(saltFile.toPath());
         }
@@ -77,6 +87,9 @@ public class CredentialManagerImpl implements CredentialStore {
     @Override
     public void store(String providerId, String apiKey) {
         try {
+            if (apiKey == null || apiKey.isBlank()) {
+                throw new CredentialException(CredentialException.Code.ENCRYPTION_FAILED, "API key cannot be blank");
+            }
             byte[] nonce = new byte[NONCE_LENGTH];
             new SecureRandom().nextBytes(nonce);
 
@@ -114,8 +127,15 @@ public class CredentialManagerImpl implements CredentialStore {
                 throw new CredentialException(CredentialException.Code.KEY_NOT_FOUND, "Credential not found for provider: " + providerId);
             }
 
-            var entry = (java.security.KeyStore.SecretKeyEntry) keyStore.getEntry(alias, new java.security.KeyStore.PasswordProtection(new char[0]));
-            String encoded = new String(entry.getSecretKey().getEncoded(), StandardCharsets.UTF_8);
+            java.security.KeyStore.Entry entry = keyStore.getEntry(alias, new java.security.KeyStore.PasswordProtection(new char[0]));
+            if (entry == null) {
+                throw new CredentialException(CredentialException.Code.KEY_NOT_FOUND, "Credential entry is null for provider: " + providerId);
+            }
+            if (!(entry instanceof java.security.KeyStore.SecretKeyEntry)) {
+                throw new CredentialException(CredentialException.Code.KEY_NOT_FOUND, "Credential entry is not a SecretKeyEntry for provider: " + providerId);
+            }
+            var secretEntry = (java.security.KeyStore.SecretKeyEntry) entry;
+            String encoded = new String(secretEntry.getSecretKey().getEncoded(), StandardCharsets.UTF_8);
             byte[] combined = Base64.getDecoder().decode(encoded);
 
             byte[] nonce = new byte[NONCE_LENGTH];
@@ -129,6 +149,8 @@ public class CredentialManagerImpl implements CredentialStore {
 
             byte[] plaintext = cipher.doFinal(ciphertext);
             return new String(plaintext, StandardCharsets.UTF_8);
+        } catch (CredentialException e) {
+            throw e;
         } catch (Exception e) {
             throw new CredentialException(CredentialException.Code.DECRYPTION_FAILED, "Failed to retrieve credential", e);
         }
@@ -160,8 +182,8 @@ public class CredentialManagerImpl implements CredentialStore {
     @Override
     public void rotateMasterPassword(char[] oldPassword, char[] newPassword) {
         try {
-            // Re-derive master key with new password
-            byte[] salt = getOrCreateSalt(System.getProperty(KEYSTORE_PATH_PROP, "~/.cybertrace/credentials.keystore"));
+            // Re-derive master key with new password using the stored salt path
+            byte[] salt = getOrCreateSalt(saltPath.toString());
             SecretKey newMasterKey = deriveMasterKey(newPassword, salt);
 
             // Re-encrypt all entries
@@ -200,12 +222,12 @@ public class CredentialManagerImpl implements CredentialStore {
                     var newEntry = new java.security.KeyStore.SecretKeyEntry(
                         new SecretKeySpec(newEncoded.getBytes(java.nio.charset.StandardCharsets.UTF_8), "RAW")
                     );
-                    keyStore.setEntry(aliases.nextElement(), newEntry, new java.security.KeyStore.PasswordProtection(new char[0]));
+                    keyStore.setEntry(alias, newEntry, new java.security.KeyStore.PasswordProtection(new char[0]));
                 }
             }
 
             // Update master key reference
-            // Note: This is a simplified implementation. In production, you'd need to handle the key store password change.
+            this.masterKey = newMasterKey;
             saveKeyStore();
         } catch (Exception e) {
             throw new CredentialException(CredentialException.Code.KEYSTORE_ERROR, "Failed to rotate master password", e);
@@ -214,10 +236,10 @@ public class CredentialManagerImpl implements CredentialStore {
 
     private void saveKeyStore() {
         try {
-            String path = System.getProperty("cybertrace.keystore.path", "~/.cybertrace/credentials.keystore");
-            java.io.File file = new java.io.File(path).getAbsoluteFile();
+            java.io.File file = keyStorePath.toFile();
+            file.getParentFile().mkdirs();
             try (var fos = new java.io.FileOutputStream(file)) {
-                keyStore.store(fos, System.getProperty("cybertrace.keystore.password", "").toCharArray());
+                keyStore.store(fos, keyStorePassword);
             }
         } catch (Exception e) {
             throw new CredentialException(CredentialException.Code.KEYSTORE_ERROR, "Failed to save keystore", e);

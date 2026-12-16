@@ -9,6 +9,7 @@ import com.cybertrace.core.exception.CredentialException;
 import com.cybertrace.core.exception.ValidationException;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
@@ -16,12 +17,14 @@ public class SettingsUseCases {
     private final ProviderRepository providerRepo;
     private final CredentialStore credentialStore;
     private final ProviderRegistry providerRegistry;
+    private final Map<String, ProviderClient> providerClients;
 
     public SettingsUseCases(ProviderRepository providerRepo, CredentialStore credentialStore,
-                            ProviderRegistry providerRegistry) {
+                            ProviderRegistry providerRegistry, Map<String, ProviderClient> providerClients) {
         this.providerRepo = providerRepo;
         this.credentialStore = credentialStore;
         this.providerRegistry = providerRegistry;
+        this.providerClients = providerClients;
     }
 
     public Optional<ProviderConfig> getProviderConfig(String providerId) {
@@ -45,8 +48,7 @@ public class SettingsUseCases {
         if (config.enabled()) {
             String apiKey = credentialStore.retrieve(providerId);
             if (apiKey != null && !apiKey.isBlank()) {
-                ProviderConfig configWithKey = config.withApiKeyEncrypted(apiKey);
-                ProviderClient client = providerRegistry.get(providerId);
+                ProviderClient client = providerClients.get(providerId);
                 if (client != null && !providerRegistry.isRegistered(providerId)) {
                     providerRegistry.register(client);
                 }
@@ -77,10 +79,14 @@ public class SettingsUseCases {
 
         // Create config with decrypted key for testing
         ProviderConfig testConfig = config.withApiKeyEncrypted(apiKey);
+        // Try to get client from registry first, then from providerClients map
         ProviderClient client = providerRegistry.get(providerId);
         if (client == null) {
+            client = providerClients.get(providerId);
+        }
+        if (client == null) {
             return CompletableFuture.completedFuture(
-                new ProviderClient.ProviderTestResult(false, "Provider client not registered", 0)
+                new ProviderClient.ProviderTestResult(false, "Provider client not available", 0)
             );
         }
 
@@ -93,6 +99,9 @@ public class SettingsUseCases {
                 String apiKey = credentialStore.retrieve(providerId);
                 if (apiKey != null && !apiKey.isBlank()) {
                     ProviderClient client = providerRegistry.get(providerId);
+                    if (client == null) {
+                        client = providerClients.get(providerId);
+                    }
                     if (client != null && !providerRegistry.isRegistered(providerId)) {
                         providerRegistry.register(client);
                     }

@@ -6,25 +6,25 @@ import java.util.regex.Pattern;
 
 public class LogSanitizerImpl implements LogSanitizer {
     private static final Pattern[] SENSITIVE_PATTERNS = {
-        // Authorization headers
-        Pattern.compile("(?i)(authorization)\\s*[:=]\\s*[^\\s\"',]+"),
-        // API keys in various forms
-        Pattern.compile("(?i)(api[_-]?key)\\s*[:=]\\s*[^\\s\"',]+"),
-        Pattern.compile("(?i)(apikey)\\s*[:=]\\s*[^\\s\"',]+"),
+        // Authorization headers (handles "Bearer <token>" format with spaces - match to end of string)
+        Pattern.compile("(?i)(authorization)\\s*[:=]\\s*.+"),
+        // API keys in various forms (match until &, whitespace, or end)
+        Pattern.compile("(?i)(api[_-]?key)\\s*[:=]\\s*[^&\\s\"',]+"),
+        Pattern.compile("(?i)(apikey)\\s*[:=]\\s*[^&\\s\"',]+"),
         // Tokens
-        Pattern.compile("(?i)(token)\\s*[:=]\\s*[^\\s\"',]+"),
-        Pattern.compile("(?i)(access[_-]?token)\\s*[:=]\\s*[^\\s\"',]+"),
-        Pattern.compile("(?i)(refresh[_-]?token)\\s*[:=]\\s*[^\\s\"',]+"),
+        Pattern.compile("(?i)(token)\\s*[:=]\\s*[^&\\s\"',]+"),
+        Pattern.compile("(?i)(access[_-]?token)\\s*[:=]\\s*[^&\\s\"',]+"),
+        Pattern.compile("(?i)(refresh[_-]?token)\\s*[:=]\\s*[^&\\s\"',]+"),
         // Secrets and passwords
-        Pattern.compile("(?i)(secret)\\s*[:=]\\s*[^\\s\"',]+"),
-        Pattern.compile("(?i)(password)\\s*[:=]\\s*[^\\s\"',]+"),
-        Pattern.compile("(?i)(client[_-]?secret)\\s*[:=]\\s*[^\\s\"',]+"),
-        // Bearer tokens
+        Pattern.compile("(?i)(secret)\\s*[:=]\\s*[^&\\s\"',]+"),
+        Pattern.compile("(?i)(password)\\s*[:=]\\s*[^&\\s\"',]+"),
+        Pattern.compile("(?i)(client[_-]?secret)\\s*[:=]\\s*[^&\\s\"',]+"),
+        // Bearer tokens (standalone)
         Pattern.compile("Bearer\\s+[A-Za-z0-9._\\-]+"),
         // X-API-Key header
-        Pattern.compile("(?i)(x[_-]?api[_-]?key)\\s*[:=]\\s*[^\\s\"',]+"),
+        Pattern.compile("(?i)(x[_-]?api[_-]?key)\\s*[:=]\\s*[^&\\s\"',]+"),
         // Generic key=value patterns
-        Pattern.compile("(?i)([a-z_]*key[a-z_]*)\\s*[:=]\\s*[^\\s\"',]+"),
+        Pattern.compile("(?i)([a-z_]*key[a-z_]*)\\s*[:=]\\s*[^&\\s\"',]+"),
     };
 
     private static final String REDACTED = "***REDACTED***";

@@ -29,66 +29,75 @@ class TargetValidatorImplTest {
     }
 
     @Test
-    void validate_httpScheme_returnsInvalid() {
+    void validate_httpScheme_returnsValid() {
         var result = validator.validate("http://example.com");
-        assertFalse(result.valid());
-        assertEquals("INSECURE_SCHEME", result.errorCode());
+        assertTrue(result.valid());
     }
 
     @Test
-    void validate_localhost_returnsInvalid() {
+    void validate_httpUrlWithPath_returnsValid() {
+        var result = validator.validate("http://example.com/path");
+        assertTrue(result.valid());
+    }
+
+    @Test
+    void validate_localhost_returnsValid() {
         var result = validator.validate("https://localhost");
-        assertFalse(result.valid());
-        assertEquals("LOCALHOST_BLOCKED", result.errorCode());
+        assertTrue(result.valid());
     }
 
     @Test
-    void validate_localhostIp_returnsInvalid() {
+    void validate_localhostIp_returnsValid() {
         var result = validator.validate("https://127.0.0.1");
-        assertFalse(result.valid());
-        assertEquals("LOCALHOST_BLOCKED", result.errorCode());
+        assertTrue(result.valid());
     }
 
     @Test
-    void validate_privateIp10_returnsInvalid() {
+    void validate_privateIp10_returnsValid() {
         var result = validator.validate("https://10.0.0.1");
-        assertFalse(result.valid());
-        assertEquals("PRIVATE_IP_BLOCKED", result.errorCode());
+        assertTrue(result.valid());
     }
 
     @Test
-    void validate_privateIp172_returnsInvalid() {
+    void validate_privateIp172_returnsValid() {
         var result = validator.validate("https://172.16.0.1");
-        assertFalse(result.valid());
-        assertEquals("PRIVATE_IP_BLOCKED", result.errorCode());
+        assertTrue(result.valid());
     }
 
     @Test
-    void validate_privateIp192_returnsInvalid() {
+    void validate_privateIp192_returnsValid() {
         var result = validator.validate("https://192.168.1.1");
-        assertFalse(result.valid());
-        assertEquals("PRIVATE_IP_BLOCKED", result.errorCode());
+        assertTrue(result.valid());
     }
 
     @Test
-    void validate_linkLocalIp_returnsInvalid() {
+    void validate_linkLocalIp_returnsValid() {
         var result = validator.validate("https://169.254.0.1");
-        assertFalse(result.valid());
-        assertEquals("LINK_LOCAL_BLOCKED", result.errorCode());
+        assertTrue(result.valid());
     }
 
     @Test
-    void validate_reservedIp_returnsInvalid() {
+    void validate_reservedIp_returnsValid() {
         var result = validator.validate("https://0.0.0.1");
-        assertFalse(result.valid());
-        assertEquals("RESERVED_IP_BLOCKED", result.errorCode());
+        assertTrue(result.valid());
     }
 
     @Test
-    void validate_multicastIp_returnsInvalid() {
+    void validate_multicastIp_returnsValid() {
         var result = validator.validate("https://224.0.0.1");
-        assertFalse(result.valid());
-        assertEquals("RESERVED_IP_BLOCKED", result.errorCode());
+        assertTrue(result.valid());
+    }
+
+    @Test
+    void validate_ipv6Address_returnsValid() {
+        var result = validator.validate("https://[::1]");
+        assertTrue(result.valid());
+    }
+
+    @Test
+    void validate_ipv6AddressWithPort_returnsValid() {
+        var result = validator.validate("https://[::1]:8443");
+        assertTrue(result.valid());
     }
 
     @Test
@@ -117,5 +126,35 @@ class TargetValidatorImplTest {
         var result = validator.validate("https://example.com:70000");
         assertFalse(result.valid());
         assertEquals("INVALID_PORT", result.errorCode());
+    }
+
+    @Test
+    void validate_missingHost_returnsInvalid() {
+        var result = validator.validate("https://");
+        assertFalse(result.valid());
+        assertEquals("INVALID_URL", result.errorCode());
+    }
+
+    @Test
+    void validate_unsupportedScheme_returnsInvalid() {
+        var result = validator.validate("ftp://example.com");
+        assertFalse(result.valid());
+        assertEquals("INVALID_SCHEME", result.errorCode());
+    }
+
+    @Test
+    void validate_hostnameStartingWithHyphen_returnsInvalid() {
+        // URI parser rejects hostnames starting with hyphen (returns null host)
+        var result = validator.validate("https://-invalid.com");
+        assertFalse(result.valid());
+        assertEquals("INVALID_URL", result.errorCode());
+    }
+
+    @Test
+    void validate_hostnameWithUnderscore_returnsInvalid() {
+        // URI parser rejects hostnames with underscore (returns null host)
+        var result = validator.validate("https://invalid_host.com");
+        assertFalse(result.valid());
+        assertEquals("INVALID_URL", result.errorCode());
     }
 }

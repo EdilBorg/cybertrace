@@ -62,7 +62,7 @@ public class ScanUseCases {
     }
 
     public CompletableFuture<Scan> startPassiveScanFromUrl(String url, List<String> providerIds,
-                                                            ScanProfile profile, ScanTrigger trigger) {
+                                                             ScanProfile profile, ScanTrigger trigger) {
         // 1. Validate URL
         if (url == null || url.isBlank()) {
             return CompletableFuture.failedFuture(new ValidationException("URL cannot be empty"));
@@ -73,7 +73,7 @@ public class ScanUseCases {
             return CompletableFuture.failedFuture(new ValidationException(validation.errorMessage()));
         }
         
-        // 2. Normalize URL for comparison
+        // 2. Normalize URL for comparison (preserve scheme)
         String normalizedUrl = normalizeUrl(url);
         
         // 3. Find or create default project
@@ -82,21 +82,10 @@ public class ScanUseCases {
         // 4. Find or create asset
         Asset asset = findOrCreateAsset(project.id(), normalizedUrl);
         
-        // 5. Create scan with attestation
+        // 5. Start orchestration with attestation (orchestrator creates the scan)
         ScanScope scope = ScanScope.defaultScope();
-        Scan scan = Scan.createWithAttestation(asset.id(), providerIds, trigger, scope, profile);
-        scan = scanRepo.save(scan);
-        
-        // 6. Update scan status to RUNNING
-        Scan runningScan = scan.withStatus(Scan.ScanStatus.RUNNING);
-        scanRepo.save(runningScan);
-        
-        // 7. Start orchestration
-        return orchestrator.startScan(asset.id(), providerIds, profile, trigger, scope)
-            .thenCompose(startedScan -> {
-                // The orchestrator will update the scan status
-                return CompletableFuture.completedFuture(startedScan);
-            });
+        long attestationTime = System.currentTimeMillis();
+        return orchestrator.startScan(asset.id(), providerIds, profile, trigger, scope, true, attestationTime);
     }
     
     private Project findOrCreateDefaultProject() {
@@ -126,13 +115,14 @@ public class ScanUseCases {
     private String normalizeUrl(String url) {
         try {
             URI uri = new URI(url);
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "https";
             String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
             String path = uri.getPath() != null ? uri.getPath() : "/";
             // Remove trailing slash from path unless it's just "/"
             if (path.length() > 1 && path.endsWith("/")) {
                 path = path.substring(0, path.length() - 1);
             }
-            return "https://" + host + path;
+            return scheme + "://" + host + path;
         } catch (Exception e) {
             return url.toLowerCase(Locale.ROOT).replaceAll("/+$", "");
         }

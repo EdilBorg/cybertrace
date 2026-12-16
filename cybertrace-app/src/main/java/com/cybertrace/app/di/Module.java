@@ -17,11 +17,13 @@ import com.cybertrace.reporting.*;
 import com.cybertrace.security.*;
 import com.cybertrace.ui.controller.NavigationController;
 import com.cybertrace.ui.main.MainFrame;
+import com.cybertrace.ui.view.SettingsView;
 import com.cybertrace.ui.view.SitesView;
 
 import javax.swing.*;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
@@ -32,7 +34,7 @@ public class Module {
     private final char[] masterPassword;
 
     // Core services
-    public final TargetValidatorImpl targetValidator;
+    public final TargetValidator targetValidator;
     public final ScopeValidatorImpl scopeValidator;
     public final AuthorizationEnforcer authEnforcer;
     public final FindingCorrelator correlator;
@@ -113,9 +115,10 @@ public class Module {
         // They will be registered when user configures API keys
         this.vulnRadarClient = new VulnRadarClient();
         this.shodanClient = new ShodanClient();
+        // Guardr is conditionally disabled per DEC-017 - legal approval required
         this.guardrClient = new GuardrClient();
 
-        // Register configured providers
+        // Register configured providers (excluding Guardr per DEC-017)
         registerConfiguredProviders();
 
         // Application services
@@ -138,11 +141,17 @@ public class Module {
             new JsonReportGenerator(findingRepo, assetRepo, projectRepo),
             new SarifReportGenerator(findingRepo, assetRepo, projectRepo)
         );
-        this.settingsUC = new SettingsUseCases(providerRepo, credentialManager, providerRegistry);
+        // Provider client map for SettingsUseCases to access clients for registration
+        Map<String, com.cybertrace.integration.provider.ProviderClient> providerClients = Map.of(
+            "vulnradar", vulnRadarClient,
+            "shodan", shodanClient,
+            "guardr", guardrClient
+        );
+        this.settingsUC = new SettingsUseCases(providerRepo, credentialManager, providerRegistry, providerClients);
 
         // MainFrame creates and owns the single NavigationController instance.
         this.mainFrame = new MainFrame(
-            projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC
+            projectUC, assetUC, authUC, scanUC, findingUC, historyUC, reportUC, settingsUC, credentialManager
         );
         this.navController = mainFrame.getNavController();
         
@@ -151,17 +160,24 @@ public class Module {
         if (sitesView instanceof SitesView) {
             ((SitesView) sitesView).setMainFrame(mainFrame);
         }
+        
+        // Pass credentialStore to SettingsView for credential verification
+        JPanel settingsView = mainFrame.getView("settings");
+        if (settingsView instanceof SettingsView) {
+            ((SettingsView) settingsView).bind(settingsUC, credentialManager);
+        }
     }
 
     private void registerConfiguredProviders() {
         // Register providers that have API keys configured
+        // Note: Guardr is excluded per DEC-017 (conditional integration pending legal approval)
         for (ProviderConfig config : providerRepo.findEnabled()) {
             String apiKey = credentialManager.retrieve(config.providerId());
             if (apiKey != null && !apiKey.isBlank()) {
                 com.cybertrace.integration.provider.ProviderClient client = switch (config.providerId()) {
                     case "vulnradar" -> vulnRadarClient;
                     case "shodan" -> shodanClient;
-                    case "guardr" -> guardrClient;
+                    case "guardr" -> null; // Guardr excluded per DEC-017
                     default -> null;
                 };
                 if (client != null && !providerRegistry.isRegistered(config.providerId())) {

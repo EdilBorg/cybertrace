@@ -1,6 +1,7 @@
 package com.cybertrace.ui.view;
 
 import com.cybertrace.ui.component.CTTextField;
+import com.cybertrace.ui.component.CTButton;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.*;
@@ -23,47 +24,81 @@ class AnalyzeSiteViewTest {
     }
 
     @Test
-    void pathFields_areAddedToTheirRespectivePanels() throws Exception {
+    void mainFields_arePresentInInputCard() throws Exception {
         final AnalyzeSiteView[] holder = new AnalyzeSiteView[1];
         SwingUtilities.invokeAndWait(() -> holder[0] = new AnalyzeSiteView());
 
-        CTTextField allowed = findTextFieldByLabel(holder[0], "Paths permitidos (um por linha)");
-        CTTextField excluded = findTextFieldByLabel(holder[0], "Paths excluídos (regex)");
+        CTTextField urlField = findCTTextFieldByLabel(holder[0], "URL do website");
+        JCheckBox attestationCheck = findComponentByType(holder[0], JCheckBox.class, "Confirmo que tenho autorização");
+        CTButton startButton = findComponentByType(holder[0], CTButton.class, "Iniciar análise");
 
-        assertNotNull(allowed, "allowed paths field must be present in the view");
-        assertNotNull(excluded, "excluded paths field must be present in the view");
-        assertNotNull(allowed.getParent());
-        assertNotNull(excluded.getParent());
-        assertNotSame(allowed, allowed.getParent());
-        assertNotSame(excluded, excluded.getParent());
-        assertNotSame(allowed.getParent(), excluded.getParent());
-        assertTrue(hasDescendantLabel(allowed.getParent(), "Permitidos:"));
-        assertTrue(hasDescendantLabel(excluded.getParent(), "Excluídos:"));
+        assertNotNull(urlField, "URL field must be present in the view");
+        assertNotNull(attestationCheck, "Attestation checkbox must be present in the view");
+        assertNotNull(startButton, "Start button must be present in the view");
     }
 
-    private static CTTextField findTextFieldByLabel(Container root, String labelText) {
+    private static CTTextField findCTTextFieldByLabel(Container root, String labelText) {
         for (Component child : root.getComponents()) {
-            if (child instanceof CTTextField field && hasDescendantLabel(field, labelText)) {
-                return field;
+            if (child instanceof CTTextField field) {
+                // Check if this CTTextField has the label we're looking for
+                JLabel label = findLabelInComponent(field, labelText);
+                if (label != null) return field;
             }
             if (child instanceof Container container) {
-                CTTextField found = findTextFieldByLabel(container, labelText);
+                CTTextField found = findCTTextFieldByLabel(container, labelText);
                 if (found != null) return found;
             }
         }
         return null;
     }
 
-    private static boolean hasDescendantLabel(Container root, String text) {
-        for (Component child : root.getComponents()) {
-            if (child instanceof JLabel label && text.equals(label.getText())) {
-                return true;
-            }
-            if (child instanceof Container container && hasDescendantLabel(container, text)) {
-                return true;
+    private static JLabel findLabelInComponent(Component root, String text) {
+        if (root instanceof JLabel label && text.equals(label.getText())) {
+            return label;
+        }
+        if (root instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                JLabel found = findLabelInComponent(child, text);
+                if (found != null) return found;
             }
         }
-        return false;
+        return null;
+    }
+
+    private static <T extends Component> T findComponentByType(Container root, Class<T> type, String textFragment) {
+        for (Component child : root.getComponents()) {
+            if (type.isInstance(child)) {
+                T component = type.cast(child);
+                String text = getComponentText(component);
+                if (text != null && text.contains(textFragment)) {
+                    return component;
+                }
+            }
+            if (child instanceof Container container) {
+                T found = findComponentByType(container, type, textFragment);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static String getComponentText(Component component) {
+        if (component instanceof JCheckBox cb) {
+            return cb.getText();
+        }
+        if (component instanceof CTButton btn) {
+            return btn.getText();
+        }
+        if (component instanceof JCheckBox cb2) {
+            return cb2.getText();
+        }
+        if (component instanceof JLabel label) {
+            return label.getText();
+        }
+        if (component instanceof AbstractButton btn) {
+            return btn.getText();
+        }
+        return null;
     }
 
     static void assertNoSelfAddedComponents(Container root) {

@@ -1,5 +1,6 @@
 package com.cybertrace.ui.main;
 
+import com.cybertrace.core.port.CredentialStore;
 import com.cybertrace.ui.component.CTSidebar;
 import com.cybertrace.ui.view.AnalyzeSiteView;
 import com.cybertrace.ui.view.DashboardView;
@@ -23,8 +24,15 @@ class MainFrameTest {
 
     private MainFrame createFrame() throws Exception {
         AtomicReference<MainFrame> ref = new AtomicReference<>();
+        CredentialStore mockCredentialStore = new CredentialStore() {
+            @Override public void store(String providerId, String apiKey) {}
+            @Override public String retrieve(String providerId) { return null; }
+            @Override public void delete(String providerId) {}
+            @Override public boolean exists(String providerId) { return false; }
+            @Override public void rotateMasterPassword(char[] oldPassword, char[] newPassword) {}
+        };
         SwingUtilities.invokeAndWait(() -> ref.set(new MainFrame(
-            null, null, null, null, null, null, null, null
+            null, null, null, null, null, null, null, null, mockCredentialStore
         )));
         return ref.get();
     }

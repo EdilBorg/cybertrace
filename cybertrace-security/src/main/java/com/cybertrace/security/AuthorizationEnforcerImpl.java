@@ -4,6 +4,7 @@ import com.cybertrace.core.domain.Asset;
 import com.cybertrace.core.domain.Authorization;
 import com.cybertrace.core.port.AuthorizationRepository;
 import com.cybertrace.core.service.AuthorizationEnforcer;
+import com.cybertrace.core.service.TargetValidator;
 import com.cybertrace.core.exception.AuthorizationException;
 import com.cybertrace.core.exception.ValidationException;
 
@@ -11,11 +12,11 @@ import java.util.Optional;
 
 public class AuthorizationEnforcerImpl implements AuthorizationEnforcer {
     private final AuthorizationRepository authRepo;
-    private final TargetValidatorImpl targetValidator;
+    private final TargetValidator targetValidator;
     private final ScopeValidatorImpl scopeValidator;
 
     public AuthorizationEnforcerImpl(AuthorizationRepository authRepo,
-                                     TargetValidatorImpl targetValidator,
+                                     TargetValidator targetValidator,
                                      ScopeValidatorImpl scopeValidator) {
         this.authRepo = authRepo;
         this.targetValidator = targetValidator;

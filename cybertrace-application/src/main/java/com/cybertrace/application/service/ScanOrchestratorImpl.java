@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -75,8 +76,31 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
     @Override
     public CompletableFuture<Scan> startScan(String assetId, List<String> providerIds,
                                              ScanProfile profile, ScanTrigger trigger, ScanScope scope) {
+        return startScan(assetId, providerIds, profile, trigger, scope, false, null);
+    }
+
+    public CompletableFuture<Scan> startScan(String assetId, List<String> providerIds,
+                                             ScanProfile profile, ScanTrigger trigger, ScanScope scope,
+                                             boolean authorizationAttested, Long authorizationAttestedAt) {
         // Create and save scan synchronously to get the scan ID immediately
-        Scan scan = Scan.create(assetId, providerIds, trigger, scope, profile);
+        Scan scan;
+        if (authorizationAttested && authorizationAttestedAt != null) {
+            scan = new Scan(
+                UUID.randomUUID().toString(),
+                assetId,
+                Scan.ScanStatus.PENDING,
+                System.currentTimeMillis(),
+                null,
+                List.copyOf(providerIds),
+                trigger,
+                scope,
+                profile,
+                true,
+                authorizationAttestedAt
+            );
+        } else {
+            scan = Scan.create(assetId, providerIds, trigger, scope, profile);
+        }
         scan = scanRepo.save(scan);
 
         Scan currentScan = scan.withStatus(Scan.ScanStatus.RUNNING);
@@ -119,9 +143,10 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
                 List<CompletableFuture<ProviderTask.ProviderResult>> providerFutures = providerConfigs.stream()
                     .map(config -> CompletableFuture.supplyAsync(() -> {
                         ProviderClient client = providerRegistry.get(config.providerId());
+                        String scannersUsed = getScannersForProvider(config, profile);
                         ProviderTask task = new ProviderTask(
                             currentScan, assetUrl, config, scope, profile, client,
-                            scanRepo, scanResultRepo, historyRepo, logSanitizer
+                            scanRepo, scanResultRepo, historyRepo, logSanitizer, scannersUsed
                         );
                         return task.call();
                     }, executor))
@@ -246,6 +271,19 @@ public class ScanOrchestratorImpl implements ScanOrchestrator {
         return results.stream()
             .mapToLong(r -> r.findings() != null ? r.findings().size() : 0)
             .sum();
+    }
+
+    private String getScannersForProvider(ProviderConfig config, ScanProfile profile) {
+        List<String> scanners = config.defaultScanners();
+        if (scanners != null && !scanners.isEmpty()) {
+            return String.join(",", scanners);
+        }
+        // Use profile-based defaults matching VulnRadarClient
+        return switch (profile) {
+            case QUICK -> "headers,tls,cookies";
+            case STANDARD -> "headers,ssl,tls,content,cookies,config,info-disclosure,dns";
+            case DEEP -> "headers,ssl,tls,content,cookies,config,info-disclosure,dns,email,api,code,secrets,ai-code,client-side,supply-chain,host-validation,reputation";
+        };
     }
 
     @Override

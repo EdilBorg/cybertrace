@@ -2,6 +2,9 @@ package com.cybertrace.ui.view;
 
 import com.cybertrace.application.usecase.SettingsUseCases;
 import com.cybertrace.core.domain.ProviderConfig;
+import com.cybertrace.core.exception.CredentialException;
+import com.cybertrace.core.exception.ProviderException;
+import com.cybertrace.core.port.CredentialStore;
 import com.cybertrace.ui.component.*;
 import com.cybertrace.ui.theme.CTColors;
 import com.cybertrace.ui.theme.CTSpacing;
@@ -24,6 +27,7 @@ public class SettingsView extends JPanel implements Refreshable {
     private final JPanel logsPanel = Ui.column();
     private final Map<String, ProviderEditor> editors = new LinkedHashMap<>();
     private SettingsUseCases settingsUC;
+    private CredentialStore credentialStore;
 
     public SettingsView() {
         setLayout(new BorderLayout());
@@ -42,8 +46,9 @@ public class SettingsView extends JPanel implements Refreshable {
         refresh();
     }
 
-    public void bind(SettingsUseCases settingsUC) {
+    public void bind(SettingsUseCases settingsUC, CredentialStore credentialStore) {
         this.settingsUC = settingsUC;
+        this.credentialStore = credentialStore;
         refresh();
     }
 
@@ -288,6 +293,7 @@ public class SettingsView extends JPanel implements Refreshable {
         private final CTCard card;
         private final CTBadge statusBadge;
         private final JLabel statusDetail;
+        private final JLabel quotaLabel;
         private final CTPasswordField keyField;
         private final CTButton save;
         private final CTButton test;
@@ -322,9 +328,10 @@ public class SettingsView extends JPanel implements Refreshable {
             keyField.setEnabled(!guardr);
             card.addContent(keyField);
             card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_2));
-            JLabel quota = Ui.muted("Quota: " + (config == null || config.quotaLimit() == 0
-                ? "—" : config.quotaLimit() + " / " + config.quotaWindowSeconds() + " s"));
-            card.addContent(quota);
+            
+            // Quota label - will be updated after connection test
+            quotaLabel = Ui.muted("Quota: —");
+            card.addContent(quotaLabel);
             card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_3));
 
             save = new CTButton("Guardar", CTButton.Variant.PRIMARY);
@@ -354,19 +361,38 @@ public class SettingsView extends JPanel implements Refreshable {
                     keyField.setError("Introduza a chave API.");
                     return;
                 }
+                ProviderConfig updated;
                 if (key.isBlank()) {
-                    settingsUC.enableProvider(providerId);
-                } else {
-                    ProviderConfig updated = new ProviderConfig(providerId, true, key,
+                    // User wants to enable provider without changing key (key already stored)
+                    updated = new ProviderConfig(providerId, true, "[ENCRYPTED]",
                         config == null ? List.of() : config.defaultScanners(),
                         config == null ? 0 : config.quotaLimit(),
                         config == null ? 0 : config.quotaWindowSeconds());
-                    settingsUC.updateProviderConfig(providerId, updated);
+                } else {
+                    // Store new key
+                    updated = new ProviderConfig(providerId, true, key,
+                        config == null ? List.of() : config.defaultScanners(),
+                        config == null ? 0 : config.quotaLimit(),
+                        config == null ? 0 : config.quotaWindowSeconds());
                 }
+                settingsUC.updateProviderConfig(providerId, updated);
+                
+                // Verify credential was actually stored
+                if (!credentialStore.exists(providerId)) {
+                    throw new RuntimeException("Credential was not persisted");
+                }
+                
+                // Clear password field after successful save
+                keyField.setPassword("");
+                
                 CTToast.show(SwingUtilities.getWindowAncestor(this.card), "Fornecedor guardado", CTToast.Type.SUCCESS);
                 refresh();
+            } catch (CredentialException ex) {
+                keyField.setError("Erro no KeyStore: " + ex.getMessage());
+            } catch (ProviderException ex) {
+                keyField.setError("Erro no fornecedor: " + ex.getMessage());
             } catch (RuntimeException ex) {
-                keyField.setError("Não foi possível guardar a chave.");
+                keyField.setError("Erro ao guardar: " + ex.getMessage());
             }
         }
 
@@ -381,6 +407,7 @@ public class SettingsView extends JPanel implements Refreshable {
                 if (error != null || result == null) {
                     statusDetail.setText("Teste falhou: " + (error == null ? "sem resposta" : error.getMessage()));
                     statusDetail.setForeground(CTColors.STATUS_CRITICAL);
+                    quotaLabel.setText("Quota: —");
                     return;
                 }
                 if (result.success()) {
@@ -390,11 +417,18 @@ public class SettingsView extends JPanel implements Refreshable {
                         : result.message() + (result.quotaRemaining() > 0
                             ? " · quota restante: " + result.quotaRemaining() : ""));
                     statusDetail.setForeground(CTColors.TEXT_SECONDARY);
+                    // Update quota label with real quota information
+                    if (result.quotaRemaining() > 0) {
+                        quotaLabel.setText("Quota: " + result.quotaRemaining() + " disponível");
+                    } else {
+                        quotaLabel.setText("Quota: ilimitada ou não informada");
+                    }
                 } else {
                     statusBadge.setText("Erro");
                     statusBadge.setForeground(CTColors.STATUS_CRITICAL);
                     statusDetail.setText(result.message() == null ? "Ligação recusada." : result.message());
                     statusDetail.setForeground(CTColors.STATUS_CRITICAL);
+                    quotaLabel.setText("Quota: —");
                 }
             }));
         }
