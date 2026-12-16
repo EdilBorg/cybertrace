@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -155,11 +156,18 @@ public class ShodanClient implements ProviderClient {
 
     @Override
     public ProviderClient.ProviderScanResult getResult(ProviderConfig config, String providerScanId) {
+        // Shodan is synchronous - the result was already fetched in startScan and cached
+        // Extract IP from providerScanId (format: "shodan-<ip>")
+        String ip = providerScanId.startsWith("shodan-") ? providerScanId.substring(7) : providerScanId;
+        
+        CacheEntry cached = cache.get(ip);
+        if (cached != null && !cached.isExpired()) {
+            return buildScanResultFromCache(cached);
+        }
+        
+        // If not in cache (shouldn't happen for synchronous flow), fetch it
         try {
-            // Extract IP from providerScanId (format: "shodan-<ip>")
-            String ip = providerScanId.startsWith("shodan-") ? providerScanId.substring(7) : providerScanId;
             String apiKey = getApiKey(config);
-
             HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + "/shodan/host/" + ip + "?key=" + apiKey))
                 .GET()
@@ -192,6 +200,7 @@ public class ShodanClient implements ProviderClient {
             } catch (IOException e) {
                 throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to parse response: " + e.getMessage(), e));
             }
+            cache.put(ip, new CacheEntry(hostResponse, System.currentTimeMillis() + Duration.ofHours(24).toMillis()));
 
             return buildScanResult(hostResponse);
         } catch (IOException | InterruptedException e) {
@@ -236,7 +245,10 @@ public class ShodanClient implements ProviderClient {
     }
 
     private ProviderClient.ProviderScanResult buildScanResult(ShodanHostResponse response) {
-        List<ProviderClient.ProviderFinding> findings = response.data().stream()
+        List<ProviderClient.ProviderFinding> findings = new ArrayList<>();
+        
+        // Port/service findings
+        findings.addAll(response.data().stream()
             .filter(data -> data.port() != null)
             .map(data -> new ProviderClient.ProviderFinding(
                 "shodan-port-" + data.port(),
@@ -253,7 +265,40 @@ public class ShodanClient implements ProviderClient {
                 List.of("Review if this port should be publicly accessible"),
                 List.of("https://www.shodan.io/host/" + response.ipStr())
             ))
-            .collect(Collectors.toList());
+            .collect(Collectors.toList()));
+        
+        // Vulnerability findings from Shodan
+        for (ShodanHostData data : response.data()) {
+            if (data.vulns() != null) {
+                for (VulnInfo vuln : data.vulns()) {
+                    String cveId = vuln.cve();
+                    String summary = vuln.summary() != null ? vuln.summary() : "No description available";
+                    Double cvss = vuln.cvss();
+                    
+                    com.cybertrace.core.domain.Finding.Severity severity = com.cybertrace.core.domain.Finding.Severity.INFO;
+                    if (cvss != null) {
+                        if (cvss >= 9.0) severity = com.cybertrace.core.domain.Finding.Severity.CRITICAL;
+                        else if (cvss >= 7.0) severity = com.cybertrace.core.domain.Finding.Severity.HIGH;
+                        else if (cvss >= 4.0) severity = com.cybertrace.core.domain.Finding.Severity.MEDIUM;
+                        else severity = com.cybertrace.core.domain.Finding.Severity.LOW;
+                    }
+                    
+                    findings.add(new ProviderClient.ProviderFinding(
+                        "shodan-vuln-" + cveId,
+                        "Vulnerability: " + cveId,
+                        summary + (data.port() != null ? " (Port: " + data.port() + ")" : ""),
+                        severity,
+                        com.cybertrace.core.domain.Finding.Confidence.MEDIUM,
+                        "Vulnerability",
+                        cveId.replace("CVE-", ""),
+                        null,
+                        "CVE: " + cveId + ", CVSS: " + (cvss != null ? cvss : "N/A") + ", Port: " + (data.port() != null ? data.port() : "N/A"),
+                        List.of("Verify if this vulnerability applies to your environment", "Apply vendor patches if available"),
+                        List.of("https://nvd.nist.gov/vuln/detail/" + cveId, "https://www.shodan.io/host/" + response.ipStr())
+                    ));
+                }
+            }
+        }
 
         return new ProviderClient.ProviderScanResult(
             "shodan-" + response.ipStr(),

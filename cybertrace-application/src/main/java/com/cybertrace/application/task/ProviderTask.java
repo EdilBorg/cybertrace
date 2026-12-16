@@ -61,6 +61,16 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
             scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.RUNNING);
             scanResultRepo.save(scanResult);
 
+            // Check if provider is synchronous (immediately COMPLETED)
+            ProviderClient.ProviderScanStatus initialStatus = client.pollStatus(config, startResult.providerScanId()).join();
+            
+            if (initialStatus.status() == ProviderClient.ScanStatus.COMPLETED) {
+                // Synchronous provider (e.g., Shodan) - result already available
+                ProviderClient.ProviderScanResult result = client.getResult(config, startResult.providerScanId());
+                return handleCompletedResult(scanResult, startResult, result);
+            }
+
+            // Asynchronous provider (e.g., VulnRadar) - poll until completion
             ProviderClient.ProviderScanStatus status;
             do {
                 try {
@@ -72,69 +82,143 @@ public class ProviderTask implements Callable<ProviderTask.ProviderResult> {
                 status = client.pollStatus(config, startResult.providerScanId()).join();
 
                 if (status.status() == ProviderClient.ScanStatus.FAILED) {
-                    throw new ProviderException(ProviderException.Code.PROVIDER_ERROR, status.message());
+                    return handleFailedResult(scanResult, startResult, status.message());
                 } else if (status.status() == ProviderClient.ScanStatus.QUOTA_EXCEEDED) {
-                    scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.QUOTA_EXCEEDED);
-                    scanResultRepo.save(scanResult);
-                    String requestBody = buildRequestBody();
-                    String sanitizedRequest = logSanitizer.sanitize(requestBody);
-                    String sanitizedError = logSanitizer.sanitize("Quota exceeded");
-                    HistoryEntry history = HistoryEntry.create(
-                        scan.id(), config.providerId(), "POST", "/api/v3/scan",
-                        429, 0, sanitizedRequest, "", sanitizedError
-                    );
-                    historyRepo.save(history);
-                    return new ProviderResult(scanResult.id(), startResult.providerScanId(),
-                        ProviderClient.ScanStatus.QUOTA_EXCEEDED, List.of(),
-                        "Quota exceeded", Duration.ZERO);
+                    return handleQuotaExceeded(scanResult, startResult);
                 } else if (status.status() == ProviderClient.ScanStatus.CANCELLED) {
-                    throw new ProviderException(ProviderException.Code.PROVIDER_ERROR, "Scan cancelled");
+                    return handleCancelled(scanResult, startResult);
                 }
             } while (status.status() != ProviderClient.ScanStatus.COMPLETED);
 
+            // Completed - get results
             ProviderClient.ProviderScanResult result = client.getResult(config, startResult.providerScanId());
-
-            scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.COMPLETED)
-                .withFindings(MAPPER.writeValueAsString(result.findings()))
-                .withDuration(result.duration().toMillis());
-            scanResultRepo.save(scanResult);
-
-            String requestBody = buildRequestBody();
-            String sanitizedRequest = logSanitizer.sanitize(requestBody);
-            String sanitizedResponse = logSanitizer.sanitize("Scan completed with " + result.findings().size() + " findings in " + result.duration().toMillis() + "ms");
-            HistoryEntry history = HistoryEntry.create(
-                scan.id(), config.providerId(), "POST", "/api/v3/scan",
-                200, result.duration().toMillis(), sanitizedRequest, sanitizedResponse, null
-            );
-            historyRepo.save(history);
-
-            return new ProviderResult(scanResult.id(), startResult.providerScanId(),
-                ProviderClient.ScanStatus.COMPLETED, result.findings(), null, result.duration());
+            return handleCompletedResult(scanResult, startResult, result);
 
         } catch (ProviderException e) {
-            String errorMsg = e.getMessage();
-            String sanitizedError = logSanitizer.sanitize(errorMsg);
-            String requestBody = buildRequestBody();
-            String sanitizedRequest = logSanitizer.sanitize(requestBody);
-            HistoryEntry history = HistoryEntry.create(
-                scan.id(), config.providerId(), "POST", "/api/v3/scan",
-                500, 0, sanitizedRequest, "", sanitizedError
-            );
-            historyRepo.save(history);
-            throw e;
+            return handleProviderException(scanResult, e);
         } catch (Exception e) {
-            String errorMsg = e.getMessage();
-            String sanitizedError = logSanitizer.sanitize(errorMsg);
-            String requestBody = buildRequestBody();
-            String sanitizedRequest = logSanitizer.sanitize(requestBody);
-            HistoryEntry history = HistoryEntry.create(
-                scan.id(), config.providerId(), "POST", "/api/v3/scan",
-                500, 0, sanitizedRequest, "", sanitizedError
-            );
-            historyRepo.save(history);
-            return new ProviderResult(scanResult.id(), null,
-                ProviderClient.ScanStatus.FAILED, List.of(), sanitizedError, Duration.ZERO);
+            return handleGenericException(scanResult, e);
         }
+    }
+
+    private ProviderResult handleCompletedResult(ScanResult scanResult, ProviderClient.ProviderScanResult startResult, ProviderClient.ProviderScanResult result) {
+        String findingsJson;
+        try {
+            findingsJson = MAPPER.writeValueAsString(result.findings());
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            findingsJson = "[]";
+        }
+        scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.COMPLETED)
+            .withFindings(findingsJson)
+            .withDuration(result.duration().toMillis());
+        scanResultRepo.save(scanResult);
+
+        String requestBody = buildRequestBody();
+        String sanitizedRequest = logSanitizer.sanitize(requestBody);
+        String sanitizedResponse = logSanitizer.sanitize("Scan completed with " + result.findings().size() + " findings in " + result.duration().toMillis() + "ms");
+        HistoryEntry history = HistoryEntry.create(
+            scan.id(), config.providerId(), getProviderHttpMethod(config.providerId()), getProviderEndpoint(config.providerId()),
+            200, result.duration().toMillis(), sanitizedRequest, sanitizedResponse, null
+        );
+        historyRepo.save(history);
+
+        return new ProviderResult(scanResult.id(), startResult.providerScanId(),
+            ProviderClient.ScanStatus.COMPLETED, result.findings(), null, result.duration());
+    }
+
+    private ProviderResult handleFailedResult(ScanResult scanResult, ProviderClient.ProviderScanResult startResult, String errorMessage) {
+        scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.FAILED)
+            .withError(errorMessage);
+        scanResultRepo.save(scanResult);
+
+        String requestBody = buildRequestBody();
+        String sanitizedRequest = logSanitizer.sanitize(requestBody);
+        String sanitizedError = logSanitizer.sanitize(errorMessage);
+        HistoryEntry history = HistoryEntry.create(
+            scan.id(), config.providerId(), getProviderHttpMethod(config.providerId()), getProviderEndpoint(config.providerId()),
+            500, 0, sanitizedRequest, "", sanitizedError
+        );
+        historyRepo.save(history);
+
+        return new ProviderResult(scanResult.id(), startResult.providerScanId(),
+            ProviderClient.ScanStatus.FAILED, List.of(), errorMessage, Duration.ZERO);
+    }
+
+    private ProviderResult handleQuotaExceeded(ScanResult scanResult, ProviderClient.ProviderScanResult startResult) {
+        scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.QUOTA_EXCEEDED);
+        scanResultRepo.save(scanResult);
+        String requestBody = buildRequestBody();
+        String sanitizedRequest = logSanitizer.sanitize(requestBody);
+        String sanitizedError = logSanitizer.sanitize("Quota exceeded");
+        HistoryEntry history = HistoryEntry.create(
+            scan.id(), config.providerId(), getProviderHttpMethod(config.providerId()), getProviderEndpoint(config.providerId()),
+            429, 0, sanitizedRequest, "", sanitizedError
+        );
+        historyRepo.save(history);
+        return new ProviderResult(scanResult.id(), startResult.providerScanId(),
+            ProviderClient.ScanStatus.QUOTA_EXCEEDED, List.of(),
+            "Quota exceeded", Duration.ZERO);
+    }
+
+    private ProviderResult handleCancelled(ScanResult scanResult, ProviderClient.ProviderScanResult startResult) {
+        scanResult = scanResult.withStatus(ScanResult.ScanResultStatus.CANCELLED);
+        scanResultRepo.save(scanResult);
+        String requestBody = buildRequestBody();
+        String sanitizedRequest = logSanitizer.sanitize(requestBody);
+        String sanitizedError = logSanitizer.sanitize("Scan cancelled");
+        HistoryEntry history = HistoryEntry.create(
+            scan.id(), config.providerId(), getProviderHttpMethod(config.providerId()), getProviderEndpoint(config.providerId()),
+            499, 0, sanitizedRequest, "", sanitizedError
+        );
+        historyRepo.save(history);
+        return new ProviderResult(scanResult.id(), startResult.providerScanId(),
+            ProviderClient.ScanStatus.CANCELLED, List.of(),
+            "Scan cancelled", Duration.ZERO);
+    }
+
+    private ProviderResult handleProviderException(ScanResult scanResult, ProviderException e) {
+        String errorMsg = e.getMessage();
+        String sanitizedError = logSanitizer.sanitize(errorMsg);
+        String requestBody = buildRequestBody();
+        String sanitizedRequest = logSanitizer.sanitize(requestBody);
+        HistoryEntry history = HistoryEntry.create(
+            scan.id(), config.providerId(), getProviderHttpMethod(config.providerId()), getProviderEndpoint(config.providerId()),
+            500, 0, sanitizedRequest, "", sanitizedError
+        );
+        historyRepo.save(history);
+        throw e;
+    }
+
+    private ProviderResult handleGenericException(ScanResult scanResult, Exception e) {
+        String errorMsg = e.getMessage();
+        String sanitizedError = logSanitizer.sanitize(errorMsg);
+        String requestBody = buildRequestBody();
+        String sanitizedRequest = logSanitizer.sanitize(requestBody);
+        HistoryEntry history = HistoryEntry.create(
+            scan.id(), config.providerId(), getProviderHttpMethod(config.providerId()), getProviderEndpoint(config.providerId()),
+            500, 0, sanitizedRequest, "", sanitizedError
+        );
+        historyRepo.save(history);
+        return new ProviderResult(scanResult.id(), null,
+            ProviderClient.ScanStatus.FAILED, List.of(), sanitizedError, Duration.ZERO);
+    }
+
+    private String getProviderHttpMethod(String providerId) {
+        return switch (providerId) {
+            case "shodan" -> "GET";
+            case "vulnradar" -> "POST";
+            case "guardr" -> "POST";
+            default -> "GET";
+        };
+    }
+
+    private String getProviderEndpoint(String providerId) {
+        return switch (providerId) {
+            case "shodan" -> "/shodan/host";
+            case "vulnradar" -> "/api/v3/scan";
+            case "guardr" -> "/api/v1/scan";
+            default -> "/api/scan";
+        };
     }
 
     private String buildRequestBody() {

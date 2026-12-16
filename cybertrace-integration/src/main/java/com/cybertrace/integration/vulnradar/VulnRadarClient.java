@@ -82,7 +82,7 @@ public class VulnRadarClient implements ProviderClient {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 String apiKey = getApiKey(config);
-                String scanners = getScannersForProfile(profile, config);
+                List<String> scanners = getScannersForProfile(profile, config);
 
                 String requestBody = MAPPER.writeValueAsString(new ScanRequest(url, scanners));
 
@@ -134,7 +134,7 @@ public class VulnRadarClient implements ProviderClient {
             try {
                 String apiKey = getApiKey(config);
                 HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(BASE_URL + "scan/" + providerScanId))
+                    .uri(URI.create(BASE_URL + "scan/status/" + providerScanId))
                     .header("Authorization", "Bearer " + apiKey)
                     .GET()
                     .timeout(Duration.ofSeconds(30))
@@ -233,7 +233,7 @@ public class VulnRadarClient implements ProviderClient {
         return config.apiKeyEncrypted();
     }
 
-    private String getScannersForProfile(ScanProfile profile, ProviderConfig config) {
+    private List<String> getScannersForProfile(ScanProfile profile, ProviderConfig config) {
         List<String> scanners = config.defaultScanners();
         if (scanners == null || scanners.isEmpty()) {
             scanners = switch (profile) {
@@ -243,7 +243,7 @@ public class VulnRadarClient implements ProviderClient {
                     "email", "api", "code", "secrets", "ai-code", "client-side", "supply-chain", "host-validation", "reputation");
             };
         }
-        return String.join(",", scanners);
+        return scanners;
     }
 
     private ProviderClient.ScanStatus mapStatus(String vulnRadarStatus) {
@@ -305,7 +305,7 @@ public class VulnRadarClient implements ProviderClient {
     }
 
     // Request/Response DTOs
-    private record ScanRequest(String url, String scanners) {}
+    private record ScanRequest(String url, List<String> scanners) {}
     private record ScanResponse(String scanId) {}
     private record StatusResponse(String status, String message) {}
     private record ScanResultResponse(long duration, List<VulnRadarFinding> findings) {}

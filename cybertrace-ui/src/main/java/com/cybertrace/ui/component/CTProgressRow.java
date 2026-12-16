@@ -55,6 +55,10 @@ public class CTProgressRow extends JPanel {
         statusLabel.setForeground(variant.foreground());
     }
 
+    public String getStatusText() {
+        return statusLabel.getText();
+    }
+
     public void setDetail(String detail) { detailLabel.setText(detail == null ? " " : detail); }
     public void setProgress(Integer percent) {
         if (percent == null) {

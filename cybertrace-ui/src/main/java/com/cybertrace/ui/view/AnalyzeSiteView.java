@@ -42,6 +42,7 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
     private JLabel resultCount;
     private DefaultTableModel findingsModel;
     private CTTableContainer findingsContainer;
+    private CTScanAnimation scanAnimation;
 
     private ProjectUseCases projectUC;
     private AssetUseCases assetUC;
@@ -210,25 +211,50 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
     }
 
     private JPanel buildProgressCard() {
-        JPanel content = Ui.column();
+        JPanel content = new JPanel(new GridBagLayout());
+        content.setOpaque(false);
+        
         CTCard card = card("Análise em execução", "Aguarde enquanto os fornecedores respondem de forma independente.");
         card.setContentLayout(new BoxLayout(card.getContentPanel(), BoxLayout.Y_AXIS));
         
+        // Centered scanning animation
+        CTScanAnimation scanAnimation = new CTScanAnimation();
+        scanAnimation.setAlignmentX(Component.CENTER_ALIGNMENT);
+        JPanel animationWrapper = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        animationWrapper.setOpaque(false);
+        animationWrapper.add(scanAnimation);
+        animationWrapper.setAlignmentX(Component.CENTER_ALIGNMENT);
+        card.addContent(animationWrapper);
+        card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        
         progressTitle = Ui.label("A preparar análise", CTTypography.headingSm(), CTColors.TEXT_PRIMARY);
+        progressTitle.setAlignmentX(Component.CENTER_ALIGNMENT);
         progressMessage = Ui.muted("A contactar fornecedores configurados…");
+        progressMessage.setAlignmentX(Component.CENTER_ALIGNMENT);
         card.addContent(progressTitle);
         card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_1));
         card.addContent(progressMessage);
         card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_4));
         
+        // Target being analyzed
+        JLabel targetLabel = Ui.muted("Alvo: —");
+        targetLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        targetLabel.setName("targetLabel");
+        card.addContent(targetLabel);
+        card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        
         progressRows = new JPanel();
         progressRows.setLayout(new BoxLayout(progressRows, BoxLayout.Y_AXIS));
         progressRows.setOpaque(false);
+        progressRows.setAlignmentX(Component.CENTER_ALIGNMENT);
         card.addContent(progressRows);
         
-        // Back button row
-        JPanel backRow = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+        card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_4));
+        
+        // Centered back button
+        JPanel backRow = new JPanel(new FlowLayout(FlowLayout.CENTER, CTSpacing.SPACE_2, 0));
         backRow.setOpaque(false);
+        backRow.setAlignmentX(Component.CENTER_ALIGNMENT);
         CTButton backButton = new CTButton("Voltar", CTButton.Variant.SECONDARY);
         backButton.setButtonSize(CTButton.Size.COMPACT);
         backButton.addActionListener(e -> {
@@ -237,11 +263,13 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
             startButton.setEnabled(true);
         });
         backRow.add(backButton);
-        card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_3));
         card.addContent(backRow);
         
         content.add(card);
-        content.add(Box.createVerticalGlue());
+        
+        // Store reference to animation for start/stop control
+        this.scanAnimation = scanAnimation;
+        
         return wrapScroll(content);
     }
 
@@ -279,8 +307,8 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
         resultsPanel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
         resultsPanel.add(tableWrap);
         
-        // Back button on results screen
-        JPanel backRow = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+        // Centered back button on results screen
+        JPanel backRow = new JPanel(new FlowLayout(FlowLayout.CENTER, CTSpacing.SPACE_2, 0));
         backRow.setOpaque(false);
         CTButton backButton = new CTButton("Voltar", CTButton.Variant.SECONDARY);
         backButton.setButtonSize(CTButton.Size.COMPACT);
@@ -447,7 +475,7 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
             progressMessage.setText("Não há fornecedores de análise configurados e ativados. Configure pelo menos um fornecedor em Configurações para prosseguir.");
             progressRows.removeAll();
             
-            JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+            JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.CENTER, CTSpacing.SPACE_2, 0));
             actionRow.setOpaque(false);
             CTButton settingsButton = new CTButton("Abrir Configurações", CTButton.Variant.PRIMARY);
             settingsButton.setButtonSize(CTButton.Size.COMPACT);
@@ -464,16 +492,32 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
         }
         
         running = true;
+        
+        // Update target label with URL being analyzed
+        JLabel targetLabel = (JLabel) SwingUtilities.getAncestorOfClass(JPanel.class, progressTitle).getComponent(0);
+        // Find the target label by name
+        for (Component comp : ((JPanel) SwingUtilities.getAncestorOfClass(JPanel.class, progressTitle)).getComponents()) {
+            if (comp instanceof JLabel && "targetLabel".equals(comp.getName())) {
+                ((JLabel) comp).setText("Alvo: " + urlField.getText());
+                break;
+            }
+        }
+        
         cardLayout.show(cardPanel, "progress");
         progressTitle.setText("Análise em execução");
-        progressMessage.setText("Aguarde enquanto os fornecedores respondem de forma independente.");
+        progressMessage.setText("A contactar fornecedores…");
         progressRows.removeAll();
+        
+        // Start animation
+        if (scanAnimation != null) {
+            scanAnimation.start();
+        }
         
         Map<String, CTProgressRow> rows = new LinkedHashMap<>();
         for (String provider : providers) {
             CTProgressRow row = new CTProgressRow(providerName(provider));
-            row.setStatus("Em execução", CTBadge.Variant.MEDIUM);
-            row.setDetail("A contactar fornecedor externo…");
+            row.setStatus("A aguardar", CTBadge.Variant.NEUTRAL);
+            row.setDetail("A preparar pedido…");
             row.setProgress(null);
             rows.put(provider, row);
             progressRows.add(row);
@@ -486,12 +530,14 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
         try {
             future = scanUC.startPassiveScanFromUrl(urlField.getText(), providers, profile, ScanTrigger.MANUAL);
         } catch (RuntimeException ex) {
+            if (scanAnimation != null) scanAnimation.stop();
             finishWithError(rows, ex.getMessage());
             return;
         }
         
         future.whenComplete((scan, error) -> SwingUtilities.invokeLater(() -> {
             running = false;
+            if (scanAnimation != null) scanAnimation.stop();
             if (error != null) {
                 finishWithError(rows, error.getMessage());
                 return;
@@ -518,6 +564,7 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
 
     private void finishWithError(Map<String, CTProgressRow> rows, String message) {
         running = false;
+        if (scanAnimation != null) scanAnimation.stop();
         progressTitle.setText("Não foi possível iniciar a análise");
         progressMessage.setText(message == null || message.isBlank() ? "Verifique a configuração e tente novamente."
             : message);
@@ -527,7 +574,6 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
             row.setDetail("Nenhuma resposta obtida.");
         }
         startButton.setEnabled(true);
-        // Back button is already visible in progress card
     }
 
     private void loadProviderResults(Scan scan, Map<String, CTProgressRow> rows) {
@@ -585,6 +631,22 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
                 row.setStatus("Erro", CTBadge.Variant.CRITICAL);
                 row.setDetail("Erro ao carregar resultado: " + ex.getMessage());
             }
+        }
+        
+        // Update overall status message based on results
+        long completed = rows.values().stream().filter(r -> "Concluído".equals(r.getStatusText())).count();
+        long failed = rows.values().stream().filter(r -> "Falhou".equals(r.getStatusText())).count();
+        long quota = rows.values().stream().filter(r -> "Quota excedida".equals(r.getStatusText())).count();
+        
+        if (failed > 0 && completed == 0) {
+            progressTitle.setText("Análise falhou");
+            progressMessage.setText("Todos os fornecedores falharam. Verifique as configurações.");
+        } else if (failed > 0) {
+            progressTitle.setText("Análise parcial");
+            progressMessage.setText(String.format("%d concluído(s), %d falhou(ram), %d com quota excedida.", completed, failed, quota));
+        } else {
+            progressTitle.setText("Análise concluída");
+            progressMessage.setText("Todos os fornecedores responderam com sucesso.");
         }
     }
 
