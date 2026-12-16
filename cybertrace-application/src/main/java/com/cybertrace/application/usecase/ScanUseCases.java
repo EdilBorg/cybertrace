@@ -8,6 +8,7 @@ import com.cybertrace.core.domain.Asset;
 import com.cybertrace.core.domain.Project;
 import com.cybertrace.core.port.ScanOrchestrator;
 import com.cybertrace.core.port.ScanRepository;
+import com.cybertrace.core.port.ScanResultRepository;
 import com.cybertrace.core.port.AssetRepository;
 import com.cybertrace.core.port.ProjectRepository;
 import com.cybertrace.core.service.AuthorizationEnforcer;
@@ -24,16 +25,19 @@ import java.util.Locale;
 public class ScanUseCases {
     private final ScanOrchestrator orchestrator;
     private final ScanRepository scanRepo;
+    private final ScanResultRepository scanResultRepo;
     private final AssetRepository assetRepo;
     private final ProjectRepository projectRepo;
     private final AuthorizationEnforcer authEnforcer;
     private final TargetValidator targetValidator;
 
     public ScanUseCases(ScanOrchestrator orchestrator, ScanRepository scanRepo,
+                        ScanResultRepository scanResultRepo,
                         AssetRepository assetRepo, ProjectRepository projectRepo,
                         AuthorizationEnforcer authEnforcer, TargetValidator targetValidator) {
         this.orchestrator = orchestrator;
         this.scanRepo = scanRepo;
+        this.scanResultRepo = scanResultRepo;
         this.assetRepo = assetRepo;
         this.projectRepo = projectRepo;
         this.authEnforcer = authEnforcer;
@@ -117,12 +121,22 @@ public class ScanUseCases {
             URI uri = new URI(url);
             String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "https";
             String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
+            int port = uri.getPort();
             String path = uri.getPath() != null ? uri.getPath() : "/";
+            String query = uri.getQuery() != null ? "?" + uri.getQuery() : "";
+            
             // Remove trailing slash from path unless it's just "/"
             if (path.length() > 1 && path.endsWith("/")) {
                 path = path.substring(0, path.length() - 1);
             }
-            return scheme + "://" + host + path;
+            
+            StringBuilder normalized = new StringBuilder();
+            normalized.append(scheme).append("://").append(host);
+            if (port != -1) {
+                normalized.append(":").append(port);
+            }
+            normalized.append(path).append(query);
+            return normalized.toString();
         } catch (Exception e) {
             return url.toLowerCase(Locale.ROOT).replaceAll("/+$", "");
         }
@@ -160,5 +174,9 @@ public class ScanUseCases {
 
     public List<Scan> getRecentScans(int limit) {
         return scanRepo.findRecent(limit);
+    }
+
+    public Optional<com.cybertrace.core.domain.ScanResult> getScanResult(String scanId, String provider) {
+        return scanResultRepo.findByScanIdAndProvider(scanId, provider);
     }
 }

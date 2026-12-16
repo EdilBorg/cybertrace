@@ -132,7 +132,7 @@ public class Module {
         this.projectUC = new ProjectUseCases(projectRepo);
         this.assetUC = new AssetUseCases(assetRepo, authRepo);
         this.authUC = new AuthorizationUseCases(authRepo);
-        this.scanUC = new ScanUseCases(scanOrchestrator, scanRepo, assetRepo, projectRepo, authEnforcer, targetValidator);
+        this.scanUC = new ScanUseCases(scanOrchestrator, scanRepo, scanResultRepo, assetRepo, projectRepo, authEnforcer, targetValidator);
         this.findingUC = new FindingUseCases(findingRepo, scanRepo);
         this.historyUC = new HistoryUseCases(historyRepo);
         this.reportUC = new ReportUseCases(reportRepo, findingRepo, scanRepo, projectRepo, assetRepo,
@@ -170,14 +170,15 @@ public class Module {
 
     private void registerConfiguredProviders() {
         // Register providers that have API keys configured
-        // Note: Guardr is excluded per DEC-017 (conditional integration pending legal approval)
+        // Note: Guardr is excluded from SCANNING per DEC-017 (conditional integration pending legal approval)
+        // but credentials can still be stored for future use
         for (ProviderConfig config : providerRepo.findEnabled()) {
             String apiKey = credentialManager.retrieve(config.providerId());
             if (apiKey != null && !apiKey.isBlank()) {
                 com.cybertrace.integration.provider.ProviderClient client = switch (config.providerId()) {
                     case "vulnradar" -> vulnRadarClient;
                     case "shodan" -> shodanClient;
-                    case "guardr" -> null; // Guardr excluded per DEC-017
+                    case "guardr" -> guardrClient; // Allow credential storage, but scanning is gated by legal approval
                     default -> null;
                 };
                 if (client != null && !providerRegistry.isRegistered(config.providerId())) {

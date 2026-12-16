@@ -3,6 +3,7 @@ package com.cybertrace.ui.view;
 import com.cybertrace.application.usecase.*;
 import com.cybertrace.core.domain.*;
 import com.cybertrace.core.exception.ValidationException;
+import com.cybertrace.core.port.CredentialStore;
 import com.cybertrace.core.service.TargetValidator;
 import com.cybertrace.ui.component.*;
 import com.cybertrace.ui.theme.CTColors;
@@ -47,6 +48,7 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
     private ScanUseCases scanUC;
     private FindingUseCases findingUC;
     private SettingsUseCases settingsUC;
+    private CredentialStore credentialStore;
     private Consumer<String> navigator = section -> {};
 
     private Asset matchedAsset;
@@ -131,12 +133,13 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
     }
 
     public void bind(ProjectUseCases projectUC, AssetUseCases assetUC, ScanUseCases scanUC,
-                     FindingUseCases findingUC, SettingsUseCases settingsUC) {
+                     FindingUseCases findingUC, SettingsUseCases settingsUC, CredentialStore credentialStore) {
         this.projectUC = projectUC;
         this.assetUC = assetUC;
         this.scanUC = scanUC;
         this.findingUC = findingUC;
         this.settingsUC = settingsUC;
+        this.credentialStore = credentialStore;
         refresh();
     }
 
@@ -275,6 +278,20 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
         resultsPanel.add(summary);
         resultsPanel.add(Box.createVerticalStrut(CTSpacing.SPACE_4));
         resultsPanel.add(tableWrap);
+        
+        // Back button on results screen
+        JPanel backRow = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
+        backRow.setOpaque(false);
+        CTButton backButton = new CTButton("Voltar", CTButton.Variant.SECONDARY);
+        backButton.setButtonSize(CTButton.Size.COMPACT);
+        backButton.addActionListener(e -> {
+            cardLayout.show(cardPanel, "input");
+            startButton.setEnabled(true);
+        });
+        backRow.add(backButton);
+        resultsPanel.add(Box.createVerticalStrut(CTSpacing.SPACE_3));
+        resultsPanel.add(backRow);
+        
         resultsPanel.add(Box.createVerticalGlue());
         return wrapScroll(resultsPanel);
     }
@@ -359,26 +376,40 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
         int availableCount = 0;
         for (String id : List.of("vulnradar", "shodan", "guardr")) {
             ProviderConfig config = byId.get(id);
-            boolean hasKey = config != null && config.apiKeyEncrypted() != null
+            boolean hasKeyInDb = config != null && config.apiKeyEncrypted() != null
                 && !config.apiKeyEncrypted().isBlank() && !"[ENCRYPTED]".equals(config.apiKeyEncrypted());
             boolean encrypted = config != null && "[ENCRYPTED]".equals(config.apiKeyEncrypted());
-            boolean available = config != null && config.enabled() && (hasKey || encrypted);
+            boolean enabled = config != null && config.enabled();
+            
+            // Check actual credential store and provider registry for real availability
+            boolean credentialExists = credentialStore != null && credentialStore.exists(id);
+            boolean providerRegistered = credentialStore != null && settingsUC != null;
+            // Note: providerRegistry is not directly accessible here, but we can infer from credential existence
+            
+            boolean available = enabled && (credentialExists || encrypted);
+            
             JCheckBox check = new JCheckBox(providerName(id));
             check.setFont(CTTypography.body());
             check.setForeground(CTColors.TEXT_PRIMARY);
             check.setOpaque(false);
             check.setSelected(available);
             check.setEnabled(available && !"guardr".equals(id));
-            check.setToolTipText("guardr".equals(id) ? "Termos de utilização pendentes."
-                : available ? null : "Fornecedor não configurado. Configure em Configurações.");
+            String tooltip = "guardr".equals(id) ? "Termos de utilização pendentes."
+                : available ? null : "Fornecedor não configurado. Configure em Configurações.";
+            check.setToolTipText(tooltip);
             check.addActionListener(e -> { updateValidation(); updateSummary(); });
             providerChecks.put(id, check);
             JPanel row = new JPanel(new BorderLayout());
             row.setOpaque(false);
             row.setBorder(BorderFactory.createEmptyBorder(CTSpacing.SPACE_1, 0, CTSpacing.SPACE_1, 0));
             row.add(check, BorderLayout.WEST);
-            JLabel status = Ui.muted("guardr".equals(id) ? "Termos pendentes"
-                : available ? "Configurado" : "Não configurado");
+            String statusText;
+            if ("guardr".equals(id)) {
+                statusText = credentialExists ? "Termos pendentes · Chave guardada" : "Termos pendentes";
+            } else {
+                statusText = available ? "Configurado" : "Não configurado";
+            }
+            JLabel status = Ui.muted(statusText);
             row.add(status, BorderLayout.EAST);
             providersPanel.add(row);
             if (available) availableCount++;
@@ -466,15 +497,20 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
                 return;
             }
             lastScan = scan;
+            
+            // Set matchedAsset from the scan's asset ID
+            if (scan != null && assetUC != null) {
+                assetUC.getAsset(scan.assetId()).ifPresent(asset -> {
+                    matchedAsset = asset;
+                });
+            }
+            
+            // Load provider-specific results
+            loadProviderResults(scan, rows);
+            
             boolean partial = scan != null && scan.status() == Scan.ScanStatus.PARTIAL;
             progressTitle.setText(partial ? "Análise parcial" : "Análise concluída");
             progressMessage.setText("Fornecedores que falharam não invalidam os resultados dos restantes.");
-            for (CTProgressRow row : rows.values()) {
-                row.hideProgress();
-                row.setStatus(partial ? "Parcial" : "Concluído",
-                    partial ? CTBadge.Variant.MEDIUM : CTBadge.Variant.SUCCESS);
-                row.setDetail("Resposta recebida.");
-            }
             cardLayout.show(cardPanel, "results");
             loadResults();
         }));
@@ -492,6 +528,64 @@ public class AnalyzeSiteView extends JPanel implements Refreshable {
         }
         startButton.setEnabled(true);
         // Back button is already visible in progress card
+    }
+
+    private void loadProviderResults(Scan scan, Map<String, CTProgressRow> rows) {
+        if (scan == null || scanUC == null) return;
+        
+        for (Map.Entry<String, CTProgressRow> entry : rows.entrySet()) {
+            String providerId = entry.getKey();
+            CTProgressRow row = entry.getValue();
+            
+            try {
+                Optional<com.cybertrace.core.domain.ScanResult> scanResultOpt = scanUC.getScanResult(scan.id(), providerId);
+                if (scanResultOpt.isPresent()) {
+                    com.cybertrace.core.domain.ScanResult sr = scanResultOpt.get();
+                    switch (sr.status()) {
+                        case COMPLETED -> {
+                            row.hideProgress();
+                            row.setStatus("Concluído", CTBadge.Variant.SUCCESS);
+                            int findingCount = 0;
+                            try {
+                                if (sr.findingsJson() != null && !sr.findingsJson().isBlank()) {
+                                    var findings = new com.fasterxml.jackson.databind.ObjectMapper().readValue(sr.findingsJson(),
+                                        new com.fasterxml.jackson.core.type.TypeReference<List<com.cybertrace.integration.provider.ProviderClient.ProviderFinding>>() {});
+                                    findingCount = findings.size();
+                                }
+                            } catch (Exception ignored) {}
+                            row.setDetail(findingCount + " finding(s) encontrado(s)");
+                        }
+                        case FAILED -> {
+                            row.hideProgress();
+                            row.setStatus("Falhou", CTBadge.Variant.CRITICAL);
+                            row.setDetail(sr.error() != null ? sr.error() : "Erro desconhecido");
+                        }
+                        case QUOTA_EXCEEDED -> {
+                            row.hideProgress();
+                            row.setStatus("Quota excedida", CTBadge.Variant.WARNING);
+                            row.setDetail("Limite de consultas atingido");
+                        }
+                        case RUNNING, PENDING -> {
+                            row.setStatus("Em andamento", CTBadge.Variant.MEDIUM);
+                            row.setDetail("A aguardar resultado...");
+                        }
+                        default -> {
+                            row.hideProgress();
+                            row.setStatus("Desconhecido", CTBadge.Variant.NEUTRAL);
+                            row.setDetail("Estado não reconhecido");
+                        }
+                    }
+                } else {
+                    row.hideProgress();
+                    row.setStatus("Sem resultado", CTBadge.Variant.NEUTRAL);
+                    row.setDetail("Nenhum resultado registrado");
+                }
+            } catch (Exception ex) {
+                row.hideProgress();
+                row.setStatus("Erro", CTBadge.Variant.CRITICAL);
+                row.setDetail("Erro ao carregar resultado: " + ex.getMessage());
+            }
+        }
     }
 
     private void loadResults() {

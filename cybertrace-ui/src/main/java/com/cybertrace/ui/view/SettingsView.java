@@ -311,10 +311,33 @@ public class SettingsView extends JPanel implements Refreshable {
             card.getContentPanel().setBorder(BorderFactory.createEmptyBorder(
                 CTSpacing.SPACE_2, CTSpacing.SPACE_4, CTSpacing.SPACE_4, CTSpacing.SPACE_4));
 
-            statusBadge = guardr ? CTBadge.warning("Termos pendentes")
-                : enabled && hasKey ? CTBadge.success("Configurado") : CTBadge.neutral("Não configurado");
-            statusDetail = Ui.muted(enabled && hasKey
-                ? "Chave guardada no KeyStore." : "Introduza uma chave API para ativar o fornecedor.");
+            // Determine status: distinguish between credential storage, auth verification, and legal approval
+            String statusText;
+            CTBadge statusBadgeValue;
+            if (guardr) {
+                if (enabled && hasKey) {
+                    statusText = "Termos pendentes · Chave guardada";
+                    statusBadgeValue = CTBadge.warning("Termos pendentes");
+                } else if (hasKey) {
+                    statusText = "Chave guardada · Termos pendentes";
+                    statusBadgeValue = CTBadge.warning("Termos pendentes");
+                } else {
+                    statusText = "Termos pendentes · Introduza uma chave API";
+                    statusBadgeValue = CTBadge.neutral("Termos pendentes");
+                }
+            } else if (enabled && hasKey) {
+                statusText = "Configurado";
+                statusBadgeValue = CTBadge.success("Configurado");
+            } else if (hasKey) {
+                statusText = "Chave guardada · Não ativado";
+                statusBadgeValue = CTBadge.neutral("Chave guardada");
+            } else {
+                statusText = "Introduza uma chave API para ativar o fornecedor.";
+                statusBadgeValue = CTBadge.neutral("Não configurado");
+            }
+
+            statusBadge = statusBadgeValue;
+            statusDetail = Ui.muted(statusText);
             JPanel statusRow = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
             statusRow.setOpaque(false);
             statusRow.add(statusBadge);
@@ -323,9 +346,10 @@ public class SettingsView extends JPanel implements Refreshable {
             card.addContent(statusRow);
             card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_3));
 
+            // Allow credential input for all providers (including Guardr for storage)
             keyField = new CTPasswordField("Chave API");
             keyField.setPlaceholder(hasKey ? "Chave guardada — introduza uma nova para substituir" : "Chave API");
-            keyField.setEnabled(!guardr);
+            keyField.setEnabled(true); // Allow input for all providers
             card.addContent(keyField);
             card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_2));
             
@@ -334,15 +358,20 @@ public class SettingsView extends JPanel implements Refreshable {
             card.addContent(quotaLabel);
             card.addContent(Box.createVerticalStrut(CTSpacing.SPACE_3));
 
+            // Save button: enabled for all providers to allow credential storage
             save = new CTButton("Guardar", CTButton.Variant.PRIMARY);
             save.setButtonSize(CTButton.Size.COMPACT);
-            save.setEnabled(!guardr);
-            save.setToolTipText(guardr ? "A integração Guardr depende da aprovação de termos." : null);
+            save.setEnabled(true);
+            save.setToolTipText(guardr ? "Guarda a chave no KeyStore. Ativação requer aprovação de termos." : null);
             save.addActionListener(e -> saveProvider());
+            
+            // Test button: only enabled when not Guardr (legal gate), has key, and is enabled
             test = new CTButton("Testar ligação", CTButton.Variant.SECONDARY);
             test.setButtonSize(CTButton.Size.COMPACT);
-            test.setEnabled(!guardr && enabled && hasKey);
-            test.setToolTipText(test.isEnabled() ? null : guardr ? "Termos pendentes." : "Guarde primeiro a chave API.");
+            boolean testEnabled = !guardr && enabled && hasKey;
+            test.setEnabled(testEnabled);
+            test.setToolTipText(testEnabled ? null : guardr ? "Teste de ligação indisponível: aprovação de termos pendente." 
+                : enabled && !hasKey ? "Guarde primeiro a chave API." : "Ative o fornecedor para testar.");
             test.addActionListener(e -> testProvider());
             JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, CTSpacing.SPACE_2, 0));
             actions.setOpaque(false);
@@ -356,6 +385,7 @@ public class SettingsView extends JPanel implements Refreshable {
 
         private void saveProvider() {
             String key = keyField.getPassword();
+            boolean guardr = "guardr".equals(providerId);
             try {
                 if (key.isBlank() && !(config != null && "[ENCRYPTED]".equals(config.apiKeyEncrypted()))) {
                     keyField.setError("Introduza a chave API.");
@@ -385,7 +415,8 @@ public class SettingsView extends JPanel implements Refreshable {
                 // Clear password field after successful save
                 keyField.setPassword("");
                 
-                CTToast.show(SwingUtilities.getWindowAncestor(this.card), "Fornecedor guardado", CTToast.Type.SUCCESS);
+                String successMsg = guardr ? "Chave Guardr guardada. Ativação requer aprovação de termos." : "Fornecedor guardado";
+                CTToast.show(SwingUtilities.getWindowAncestor(this.card), successMsg, CTToast.Type.SUCCESS);
                 refresh();
             } catch (CredentialException ex) {
                 keyField.setError("Erro no KeyStore: " + ex.getMessage());
@@ -398,6 +429,15 @@ public class SettingsView extends JPanel implements Refreshable {
 
         private void testProvider() {
             if (settingsUC == null) return;
+            boolean guardr = "guardr".equals(providerId);
+            
+            // For Guardr, show legal approval message instead of testing
+            if (guardr) {
+                CTToast.show(SwingUtilities.getWindowAncestor(this.card), 
+                    "Teste de ligação indisponível: aprovação de termos pendente (DEC-017).", CTToast.Type.WARNING);
+                return;
+            }
+            
             test.setEnabled(false);
             test.setText("A testar…");
             var future = settingsUC.testProviderConnection(providerId);

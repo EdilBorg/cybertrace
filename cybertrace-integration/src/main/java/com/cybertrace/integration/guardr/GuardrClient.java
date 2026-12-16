@@ -78,51 +78,11 @@ public class GuardrClient implements ProviderClient {
     @Override
     public CompletableFuture<ProviderClient.ProviderScanResult> startScan(ProviderConfig config, String url, ScanScope scope, ScanProfile profile) {
         return CompletableFuture.supplyAsync(() -> {
-            try {
-                String apiKey = getApiKey(config);
-                String domain = extractDomain(url);
-
-                String requestBody = MAPPER.writeValueAsString(new ScanRequest(domain, scope.allowedPaths().isEmpty() ? "/" : scope.allowedPaths().get(0)));
-
-                HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(BASE_URL + "scan"))
-                    .header("X-API-Key", apiKey)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                    .timeout(Duration.ofSeconds(60))
-                    .build();
-
-                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-                if (response.statusCode() == 401) {
-                    throw new RuntimeException(new ProviderException(ProviderException.Code.UNAUTHORIZED, "Invalid API key"));
-                } else if (response.statusCode() == 429) {
-                    throw new RuntimeException(new ProviderException(ProviderException.Code.QUOTA_EXCEEDED, "Quota exceeded"));
-                } else if (response.statusCode() >= 400) {
-                    throw new RuntimeException(new ProviderException(ProviderException.Code.PROVIDER_ERROR, "HTTP " + response.statusCode()));
-                }
-
-                ScanResponse scanResponse;
-                try {
-                    scanResponse = MAPPER.readValue(response.body(), ScanResponse.class);
-                } catch (IOException e) {
-                    throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to parse response: " + e.getMessage(), e));
-                }
-                return new ProviderClient.ProviderScanResult(
-                    scanResponse.domain(),
-                    ProviderClient.ScanStatus.COMPLETED,
-                    mapFindings(scanResponse),
-                    null,
-                    Duration.ZERO
-                );
-            } catch (IOException | InterruptedException e) {
-                throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Network error: " + e.getMessage(), e));
-            } catch (Exception e) {
-                if (e instanceof RuntimeException && e.getCause() instanceof ProviderException) {
-                    throw e;
-                }
-                throw new RuntimeException(new ProviderException(ProviderException.Code.NETWORK_ERROR, "Failed to start scan: " + e.getMessage(), e));
-            }
+            // DEC-017: Guardr integration requires legal approval before scanning
+            throw new RuntimeException(new ProviderException(
+                ProviderException.Code.PROVIDER_ERROR,
+                "Guardr scanning not enabled: legal approval (DEC-017) pending. Credential storage and connection testing are available."
+            ));
         });
     }
 
